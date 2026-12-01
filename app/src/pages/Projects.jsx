@@ -28,8 +28,6 @@ import { DateInput } from "@mantine/dates";
 import {
   IconAlertTriangle,
   IconArrowRight,
-  IconArrowUp,
-  IconArrowDown,
   IconClipboardCheck,
   IconCircleCheck,
   IconCash,
@@ -288,7 +286,7 @@ function getCalendarEntryType(entry) {
   return getCalendarType(entry.project || {});
 }
 
-function Projects({ setPage, setSelectedProject, setSelectedQuote, activeUser, accessLevel, initialWorkspaceView = "list" }) {
+function Projects({ setPage, setSelectedProject, setSelectedQuote, activeUser, accessLevel, initialWorkspaceView = "board" }) {
   const projectMoney = useProjectMoneyPrivacy(activeUser);
   const [projects, setProjects] = useState([]);
   const [completedProjects, setCompletedProjects] = useState([]);
@@ -306,7 +304,6 @@ function Projects({ setPage, setSelectedProject, setSelectedQuote, activeUser, a
   });
   const [customers, setCustomers] = useState({});
   const [search, setSearch] = useState("");
-  const [selectedTrackerStage, setSelectedTrackerStage] = useState("all");
   const [selectedOutsideStation, setSelectedOutsideStation] = useState("all");
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -330,7 +327,6 @@ function Projects({ setPage, setSelectedProject, setSelectedQuote, activeUser, a
   const [savingQuickUpdate, setSavingQuickUpdate] = useState(false);
   const [restoringProjectId, setRestoringProjectId] = useState(null);
   const [completingProjectId, setCompletingProjectId] = useState(null);
-  const [rankingProjectId, setRankingProjectId] = useState(null);
   const [selectedAlertKey, setSelectedAlertKey] = useState(null);
   const [billingDrafts, setBillingDrafts] = useState({});
   const [savingBillingProjectId, setSavingBillingProjectId] = useState(null);
@@ -603,162 +599,6 @@ function Projects({ setPage, setSelectedProject, setSelectedQuote, activeUser, a
     }),
     [filteredSiteVisits, quotesById]
   );
-
-  const commandQueues = useMemo(() => {
-    const financiallyCleared = (project) =>
-      ["Approved", "Bypassed"].includes(project.approval_status) &&
-      (!project.down_payment_required || ["Received", "Paid", "Not Required"].includes(project.down_payment_status));
-    const hasSchedule = (project) => Boolean(
-      project.planned_start_date || project.site_visit_start || project.test_fit_start || project.install_start || project.install_date
-    );
-    const activeStatus = (project) => ["In Progress", "Active"].includes(project.status);
-    const queueProject = (project, stage, color) => ({
-      id: `project-${project.id}`,
-      kind: "project",
-      label: getProjectIdentity(project, customers[project.customer_id]),
-      location: [project.city, project.state].filter(Boolean).join(", ") || project.job_address || "Location not entered",
-      owner: project.assigned_to || project.intake_owner || "Unassigned",
-      stage,
-      color,
-      project,
-    });
-
-    const projectQueue = filteredProjects.filter((project) => !activeStatus(project));
-    const queues = [
-      {
-        key: "requests",
-        label: "Requests & Estimates",
-        description: "New customer requests and site visits that still need a formal quote.",
-        color: "cyan",
-        items: activeSiteVisits.map((visit) => ({
-          id: `visit-${visit.id}`,
-          kind: "visit",
-          label: visit.customer_name || "Potential Customer",
-          location: visit.job_site_address || "Address not entered",
-          owner: visit.assigned_estimator || "Unassigned",
-          stage: visit.status === "Completed" ? "Ready for Quote" : visit.requested_visit_date ? "Visit Scheduled" : "New Request",
-          color: visit.status === "Completed" ? "green" : "cyan",
-          visit,
-        })),
-      },
-      {
-        key: "quotes",
-        label: "Quotes & Approval",
-        description: "Pricing is being prepared or the customer decision is still pending.",
-        color: "violet",
-        items: [
-          ...linkedQuoteVisits.map((visit) => {
-            const quote = quotesById[visit.quote_id];
-            return {
-              id: `quote-${visit.quote_id}`,
-              kind: "quote",
-              label: visit.customer_name || quote?.customer_name || quote?.project_name || "Customer Quote",
-              location: visit.job_site_address || quote?.job_site_address || "Address not entered",
-              owner: quote?.prepared_by || visit.assigned_estimator || "Unassigned",
-              stage: quote?.status === "Sent" ? "Awaiting Approval" : "Quote Draft",
-              color: "violet",
-              visit,
-            };
-          }),
-          ...projectQueue
-            .filter((project) => !["Approved", "Bypassed"].includes(project.approval_status) && getOutsidePhase(project).key === "quote_approval")
-            .map((project) => queueProject(project, project.quote_status === "Sent" ? "Awaiting Approval" : "Quote & Approval", "violet")),
-        ],
-      },
-      {
-        key: "deposit",
-        label: "Awaiting Deposit",
-        description: "Approved, but the required deposit has not been received.",
-        color: "orange",
-        items: projectQueue
-          .filter((project) => project.status !== "On Hold" && ["Approved", "Bypassed"].includes(project.approval_status) && project.down_payment_required && !["Received", "Paid"].includes(project.down_payment_status))
-          .map((project) => queueProject(project, "Deposit", "orange")),
-      },
-      {
-        key: "scheduling",
-        label: "Needs Scheduling",
-        description: "Approved and financially cleared; ready for a confirmed date.",
-        color: "red",
-        items: projectQueue
-          .filter((project) => project.status !== "On Hold" && financiallyCleared(project) && !hasSchedule(project))
-          .map((project) => queueProject(project, "Ready", "red")),
-      },
-      {
-        key: "scheduled",
-        label: "Scheduled",
-        description: "Confirmed work with a planned start or field-work date.",
-        color: "blue",
-        items: projectQueue
-          .filter((project) => project.status !== "On Hold" && financiallyCleared(project) && hasSchedule(project))
-          .map((project) => queueProject(project, "Scheduled", "blue")),
-      },
-      {
-        key: "active",
-        label: "Active Work",
-        description: "Projects currently being fabricated, prepared, test-fitted, or installed.",
-        color: "green",
-        items: filteredProjects
-          .filter(activeStatus)
-          .map((project) => queueProject(project, "Active", "green")),
-      },
-      {
-        key: "onHold",
-        label: "On Hold",
-        description: "Projects paused and waiting for a blocker or management decision.",
-        color: "orange",
-        items: filteredProjects
-          .filter((project) => project.status === "On Hold")
-          .map((project) => queueProject(project, "On Hold", "orange")),
-      },
-    ];
-    const rankValue = (item) => Number(item.project?.work_queue_rank || Number.MAX_SAFE_INTEGER);
-    const dateValue = (item) => {
-      const value = item.project?.due_date || item.project?.target_completion_date || item.project?.planned_start_date;
-      return value ? new Date(value).getTime() : Number.MAX_SAFE_INTEGER;
-    };
-    return queues.map((queue) => ({
-      ...queue,
-      items: [...queue.items].sort((left, right) =>
-        rankValue(left) - rankValue(right) || dateValue(left) - dateValue(right)
-      ),
-    }));
-  }, [activeSiteVisits, customers, filteredProjects, linkedQuoteVisits, quotesById]);
-
-  const visibleCommandQueues = selectedTrackerStage === "all"
-    ? commandQueues
-    : commandQueues.filter((queue) => queue.key === selectedTrackerStage);
-  const trackedItemCount = commandQueues.reduce((total, queue) => total + queue.items.length, 0);
-
-  const rankedOutsideProjects = useMemo(() => [...projects].sort((left, right) => {
-    const leftRank = Number(left.work_queue_rank || Number.MAX_SAFE_INTEGER);
-    const rightRank = Number(right.work_queue_rank || Number.MAX_SAFE_INTEGER);
-    const leftDate = new Date(left.due_date || left.target_completion_date || left.planned_start_date || "2999-12-31").getTime();
-    const rightDate = new Date(right.due_date || right.target_completion_date || right.planned_start_date || "2999-12-31").getTime();
-    return leftRank - rightRank || leftDate - rightDate || new Date(left.created_at) - new Date(right.created_at);
-  }), [projects]);
-
-  async function moveProjectInWorkOrder(project, direction) {
-    const currentIndex = rankedOutsideProjects.findIndex((item) => item.id === project.id);
-    const targetIndex = currentIndex + direction;
-    if (currentIndex < 0 || targetIndex < 0 || targetIndex >= rankedOutsideProjects.length) return;
-    const reordered = [...rankedOutsideProjects];
-    [reordered[currentIndex], reordered[targetIndex]] = [reordered[targetIndex], reordered[currentIndex]];
-    setRankingProjectId(project.id);
-    try {
-      const results = await Promise.all(reordered.map((item, index) =>
-        supabase.from("projects").update({ work_queue_rank: index + 1 }).eq("id", item.id)
-      ));
-      const failed = results.find((result) => result.error);
-      if (failed?.error) throw failed.error;
-      const ranks = Object.fromEntries(reordered.map((item, index) => [item.id, index + 1]));
-      setProjects((current) => current.map((item) => ({ ...item, work_queue_rank: ranks[item.id] || item.work_queue_rank })));
-      notifications.show({ title: "Work Order Updated", message: `${project.project_name || project.project_number} is now #${targetIndex + 1} in the outside-work sequence.`, color: "green" });
-    } catch (error) {
-      notifications.show({ title: "Work Order Could Not Update", message: error.message, color: "red" });
-    } finally {
-      setRankingProjectId(null);
-    }
-  }
 
   const leadershipSummary = useMemo(() => {
     const now = new Date();
@@ -1716,15 +1556,30 @@ function Projects({ setPage, setSelectedProject, setSelectedQuote, activeUser, a
     <Stack gap="xl">
       <style>{capacityCalendarStyles}</style>
       <MWPageHeader
-        title="Outside Fabrication Projects"
-        subtitle="Track each job by its status and scheduled date. Quotes are separate and can be attached when needed."
+        title="Outside Projects"
+        subtitle="Add large fabrication, railing, and field jobs once. Track the work, files, quotes, materials, and dates together."
         buttonText="+ Add Fabrication Job"
         onButtonClick={() => setPage("newOutsideJob")}
         setPage={setPage}
         showDashboard
       />
 
-      <OutsideWorkspaceNav current="projects" setPage={setPage} />
+      <OutsideWorkspaceNav
+        current={workspaceView === "calendar" ? "calendar" : "projects"}
+        setPage={setPage}
+        onNavigate={(area) => {
+          setSelectedOutsideStation("all");
+          if (area === "projects") {
+            setWorkspaceView("board");
+            setViewMode("active");
+          } else if (area === "calendar") {
+            setWorkspaceView("calendar");
+            setViewMode("active");
+          } else {
+            setPage(area);
+          }
+        }}
+      />
 
       {projectMoney.controls}
 
@@ -1763,9 +1618,11 @@ function Projects({ setPage, setSelectedProject, setSelectedQuote, activeUser, a
         ]}
       />
 
+      {workspaceView !== "calendar" && <>
+      {workspaceView === "list" && <>
       <MWPanel
-        title="Outside Fabrication Stations"
-        subtitle="Select a station to filter outside jobs. Quotes remain separate and can be attached to a job when needed."
+        title="Project Stage Filters"
+        subtitle="Use these when you want a focused list of jobs from one stage. The Board tab shows every active stage together."
         icon={IconTool}
       >
         <SimpleGrid cols={{ base: 2, sm: 3, md: 4, xl: 5 }} spacing="xs">
@@ -1802,10 +1659,11 @@ function Projects({ setPage, setSelectedProject, setSelectedQuote, activeUser, a
           })}
         </SimpleGrid>
       </MWPanel>
+      </>}
 
       <MWPanel
-        title="Outside Operations Workspace"
-        subtitle="Use the workflow queue for daily operations, then open the calendar when work has been scheduled."
+        title="Projects Workspace"
+        subtitle="Choose the board, a searchable list, billing, or a completed and archived job library."
         icon={IconTool}
       >
         <SegmentedControl
@@ -1817,9 +1675,9 @@ function Projects({ setPage, setSelectedProject, setSelectedQuote, activeUser, a
             setViewMode(value === "completed" ? "completed" : value === "archived" ? "archived" : "active");
           }}
           data={[
-            { label: "Job Tracker", value: "list" },
+            { label: "Project Board", value: "board" },
+            { label: "List", value: "list" },
             { label: "Project Billing", value: "billing" },
-            { label: "Calendar", value: "calendar" },
             { label: `Completed (${completedProjects.length})`, value: "completed" },
             { label: `Archived (${archivedProjects.length})`, value: "archived" },
           ]}
@@ -1831,6 +1689,7 @@ function Projects({ setPage, setSelectedProject, setSelectedQuote, activeUser, a
           <Paper p="md" withBorder><Text size="xs" c="dimmed" fw={800} tt="uppercase">Outstanding Balance</Text><Text fz={28} fw={900}>{money(leadershipSummary.balance)}</Text></Paper>
         </SimpleGrid>
       </MWPanel>
+      </>}
 
       {workspaceView === "billing" && !projectMoney.unlocked && (
         <MWPanel title="Project Billing Locked" subtitle="Financial amounts, editing, and statement downloads are hidden until an authorized employee unlocks them." icon={IconCash}>
@@ -2055,8 +1914,8 @@ function Projects({ setPage, setSelectedProject, setSelectedQuote, activeUser, a
 
       {workspaceView === "calendar" && <>
       <MWPanel
-        title="Project Capacity Calendar"
-        subtitle="Full-month workload view. Open Edit Project to set the planned start date and estimated workdays."
+        title="Outside Projects Calendar"
+        subtitle="Shared dates for estimate visits, site visits, test fits, large fabrication, railings, deliveries, and installs. Dates stay linked to their project."
         icon={IconCalendarEvent}
         rightSection={<Group gap="xs"><Button size="xs" variant="light" leftSection={<IconPrinter size={15}/>} onClick={() => printDailyUpdateSheets(false)}>Print Blank Sheet</Button><Button size="xs" color="red" leftSection={<IconPrinter size={15}/>} onClick={() => printDailyUpdateSheets(true)}>Print Active Projects</Button></Group>}
       >
@@ -2131,10 +1990,10 @@ function Projects({ setPage, setSelectedProject, setSelectedQuote, activeUser, a
 
       {workspaceView === "board" && (
         <MWPanel
-          title="Outside Job Tracker"
-          subtitle="Follow each outside job from estimate to closeout. Select a stage to see its jobs; quote, approval, and deposit status stay with the project."
+          title="Outside Projects Board"
+          subtitle="Move through each stage from estimate to closeout. Open a card to update the project, review its quote, attach files, and schedule field work."
           icon={IconClipboardCheck}
-          rightSection={<Group gap="xs"><Button size="xs" color="red" onClick={() => setPage("quoteCenter")}>New Customer Request</Button><Button size="xs" variant="light" color="blue" leftSection={<IconCalendarEvent size={15} />} onClick={() => setWorkspaceView("calendar")}>Open Calendar</Button></Group>}
+          rightSection={<Group gap="xs"><Button size="xs" color="red" onClick={() => setPage("newOutsideJob")}>New Project</Button><Button size="xs" variant="light" color="blue" leftSection={<IconCalendarEvent size={15} />} onClick={() => setWorkspaceView("calendar")}>Open Calendar</Button></Group>}
         >
           <Group mb="md" wrap="wrap">
             <TextInput
@@ -2147,158 +2006,57 @@ function Projects({ setPage, setSelectedProject, setSelectedQuote, activeUser, a
             <Button variant="light" color="gray" leftSection={refreshing ? <Loader size={16} /> : <IconRefresh size={17} />} disabled={refreshing} onClick={() => loadProjects(false)}>Refresh</Button>
           </Group>
 
-          <SimpleGrid cols={{ base: 2, sm: 3, xl: 4 }} spacing="sm" mb="lg">
-            <Card
-              component="button"
-              type="button"
-              withBorder
-              radius="md"
-              p="sm"
-              onClick={() => setSelectedTrackerStage("all")}
-              style={{
-                cursor: "pointer",
-                textAlign: "left",
-                borderColor: selectedTrackerStage === "all" ? "var(--mantine-color-gray-5)" : undefined,
-                background: selectedTrackerStage === "all" ? "rgba(255,255,255,.07)" : undefined,
-              }}
-            >
-              <Group justify="space-between" align="center" wrap="nowrap">
-                <div>
-                  <Text size="xs" c="dimmed" fw={800} tt="uppercase" lh={1.2}>All Jobs</Text>
-                  <Text size="xs" c="dimmed" mt={4}>Every active stage</Text>
-                </div>
-                <Badge color="gray" size="lg">{trackedItemCount}</Badge>
-              </Group>
-            </Card>
-            {commandQueues.map((queue) => (
-              <Card
-                key={queue.key}
-                component="button"
-                type="button"
-                withBorder
-                radius="md"
-                p="sm"
-                onClick={() => setSelectedTrackerStage(queue.key)}
-                style={{
-                  cursor: "pointer",
-                  textAlign: "left",
-                  borderColor: selectedTrackerStage === queue.key ? `var(--mantine-color-${queue.color}-6)` : undefined,
-                  background: selectedTrackerStage === queue.key ? `var(--mantine-color-${queue.color}-light)` : undefined,
-                }}
-              >
-                <Group justify="space-between" align="center" wrap="nowrap">
-                  <div>
-                    <Text size="xs" c="dimmed" fw={800} tt="uppercase" lh={1.2}>{queue.label}</Text>
-                    <Text size="xs" c="dimmed" mt={4}>Select stage</Text>
-                  </div>
-                  <Badge color={queue.color} size="lg">{queue.items.length}</Badge>
-                </Group>
-              </Card>
-            ))}
-          </SimpleGrid>
-
-          <Stack gap="sm">
-            {visibleCommandQueues.map((queue) => (
-              <Card key={queue.key} withBorder radius="md" p="md">
-                <Group justify="space-between" mb="sm" align="flex-start">
-                  <div>
-                    <Text fw={900}>{queue.label}</Text>
-                    <Text size="xs" c="dimmed">{queue.description}</Text>
-                  </div>
-                  <Badge color={queue.color}>{queue.items.length}</Badge>
-                </Group>
-                {queue.items.length ? (
-                  <SimpleGrid cols={{ base: 1, md: 2, xl: 3 }} spacing="md">
-                    {queue.items.map((item) => {
-                      const linkedQuote = item.kind === "project"
-                        ? Object.values(quotesById).find((quote) =>
-                            quote.project_id === item.project.id &&
-                            quote.document_type !== "Invoice" &&
-                            quote.is_current_revision !== false
-                          )
-                        : item.kind === "quote"
-                          ? quotesById[item.visit?.quote_id]
-                          : null;
-                      return (
-                      <Paper key={item.id} withBorder radius="md" p="sm">
-                        <Text fw={900} size="sm" lh={1.25}>{item.label}</Text>
-                        <Group gap="xs" mt={6}>
-                          <Badge size="xs" color={item.color || queue.color}>{item.stage}</Badge>
-                          {item.kind === "project" && <Badge size="xs" color="dark" variant="filled">Work #{item.project.work_queue_rank || rankedOutsideProjects.findIndex((project) => project.id === item.project.id) + 1}</Badge>}
-                        </Group>
-                        <Text size="xs" c="dimmed" mt={5}>{item.location}</Text>
-                        <Text size="xs" c="dimmed">Owner: {item.owner}</Text>
-                        {(linkedQuote || item.project?.quote_required || item.project?.customer_approval_required !== false || item.project?.down_payment_required) && (
-                          <Group gap={6} mt="xs" wrap="wrap">
-                            {linkedQuote ? (
-                              <>
-                                <Badge size="xs" color="violet" variant="light">{linkedQuote.quote_number || "Quote"}</Badge>
-                                <Badge size="xs" color={linkedQuote.status === "Approved" ? "green" : linkedQuote.status === "Sent" ? "blue" : "orange"}>
-                                  Quote: {linkedQuote.status || "Draft"}
-                                </Badge>
-                              </>
-                            ) : item.project?.quote_required ? (
-                              <Badge size="xs" color="gray" variant="light">Quote needed</Badge>
-                            ) : null}
-                            {item.kind === "project" && item.project.customer_approval_required !== false && (
-                              <Badge size="xs" color={item.project.approval_status === "Approved" ? "green" : "orange"} variant="light">
-                                Approval: {item.project.approval_status || "Pending"}
-                              </Badge>
-                            )}
-                            {item.kind === "project" && item.project.down_payment_required && (
-                              <Badge size="xs" color={["Received", "Paid", "Not Required"].includes(item.project.down_payment_status) ? "green" : "orange"} variant="light">
-                                Deposit: {item.project.down_payment_status || "Pending"}
-                              </Badge>
-                            )}
-                          </Group>
-                        )}
-                        {item.kind === "project" && (
-                          <Text size="xs" c="dimmed" mt="xs">
-                            Next: {item.project.next_action || "Open the project to review its next step"}
-                          </Text>
-                        )}
-                        {item.kind === "project" && (
-                          <Group gap={6} mt="xs">
-                            <Button size="compact-xs" variant="default" leftSection={<IconArrowUp size={13} />} loading={rankingProjectId === item.project.id} disabled={rankedOutsideProjects[0]?.id === item.project.id} onClick={() => moveProjectInWorkOrder(item.project, -1)}>Earlier</Button>
-                            <Button size="compact-xs" variant="default" rightSection={<IconArrowDown size={13} />} loading={rankingProjectId === item.project.id} disabled={rankedOutsideProjects.at(-1)?.id === item.project.id} onClick={() => moveProjectInWorkOrder(item.project, 1)}>Later</Button>
-                          </Group>
-                        )}
-                        <SimpleGrid cols={item.kind === "project" ? 2 : 1} spacing="xs" mt="sm">
-                          <Button
-                            fullWidth
-                            size="xs"
-                            color={queue.color}
-                            variant="light"
-                            onClick={() => {
-                              if (item.kind === "visit") openVisitEditor(item.visit);
-                              else if (item.kind === "quote") openLinkedQuote(item.visit);
-                              else openProject(item.project);
-                            }}
+          <ScrollArea type="auto" offsetScrollbars>
+            <div style={{ display: "grid", gridTemplateColumns: `repeat(${OUTSIDE_PHASES.length}, minmax(250px, 1fr))`, gap: 12, minWidth: `${OUTSIDE_PHASES.length * 262}px`, paddingBottom: 8 }}>
+              {OUTSIDE_PHASES.map((phase) => {
+                const phaseProjects = [...(projectsByPhase[phase.key] || [])].sort((left, right) => {
+                  const leftDate = new Date(left.due_date || left.target_completion_date || left.planned_start_date || "2999-12-31").getTime();
+                  const rightDate = new Date(right.due_date || right.target_completion_date || right.planned_start_date || "2999-12-31").getTime();
+                  return leftDate - rightDate;
+                });
+                return (
+                  <Paper key={phase.key} withBorder radius="md" p="sm" style={{ background: "rgba(255,255,255,.025)", minHeight: 300 }}>
+                    <Group justify="space-between" align="center" mb="sm" wrap="nowrap">
+                      <Text fw={900} size="sm">{phase.label}</Text>
+                      <Badge color={phase.color} variant="light">{phaseProjects.length}</Badge>
+                    </Group>
+                    <Stack gap="xs">
+                      {phaseProjects.map((project) => {
+                        const customer = customers[project.customer_id];
+                        const tracking = trackingByProject[project.id] || { quoteCount: 0 };
+                        const nextDate = project.site_visit_start || project.test_fit_start || project.install_start || project.planned_start_date || project.due_date || project.target_completion_date;
+                        return (
+                          <Card
+                            key={project.id}
+                            withBorder
+                            radius="md"
+                            p="sm"
+                            style={{ cursor: "pointer", background: project.priority === "Rush" ? "linear-gradient(145deg, rgba(120,0,10,.24), rgba(255,255,255,.035))" : "rgba(255,255,255,.035)", borderColor: project.priority === "Rush" ? "rgba(255,55,65,.55)" : undefined }}
+                            onClick={() => openProject(project)}
                           >
-                            {item.kind === "visit" ? "Open Request" : item.kind === "quote" ? "Open Quote" : "Open Project"}
-                          </Button>
-                          {item.kind === "project" && (
-                            <Button
-                              fullWidth
-                              size="xs"
-                              color="green"
-                              leftSection={<IconCircleCheck size={14} />}
-                              loading={completingProjectId === item.project.id}
-                              onClick={() => completeProject(item.project)}
-                            >
-                              Quick Complete
-                            </Button>
-                          )}
-                        </SimpleGrid>
-                      </Paper>
-                    );})}
-                  </SimpleGrid>
-                ) : (
-                  <Text size="sm" c="dimmed">No work is currently in this section.</Text>
-                )}
-              </Card>
-            ))}
-          </Stack>
+                            <Group justify="space-between" align="flex-start" gap="xs" wrap="nowrap">
+                              <Text fw={900} size="sm" lh={1.25} lineClamp={2}>{getProjectIdentity(project, customer)}</Text>
+                              {project.priority === "Rush" && <Badge color="red" size="xs">Rush</Badge>}
+                            </Group>
+                            <Text size="xs" c="dimmed" mt={5}>{project.project_number || "No job number"} · {project.project_type || project.project_category || "Outside project"}</Text>
+                            <Text size="xs" c="dimmed" mt={4} lineClamp={2}>{project.job_address || project.work_location || "Location not entered"}</Text>
+                            <Group gap={5} mt="xs" wrap="wrap">
+                              <Badge size="xs" color={tracking.quoteCount ? "violet" : "gray"} variant="light">{tracking.quoteCount ? "Quote attached" : "Quote needed"}</Badge>
+                              {project.down_payment_required && <Badge size="xs" color={["Received", "Paid", "Not Required"].includes(project.down_payment_status) ? "green" : "orange"} variant="light">{project.down_payment_status === "Received" || project.down_payment_status === "Paid" ? "Deposit paid" : "Deposit due"}</Badge>}
+                            </Group>
+                            <Text size="xs" fw={800} mt="xs" c={nextDate ? "white" : "dimmed"}>{nextDate ? `Next date: ${formatDate(nextDate)}` : "Not scheduled"}</Text>
+                            <Text size="xs" c="dimmed" mt={3}>Owner: {project.assigned_to || project.intake_owner || "Unassigned"}</Text>
+                            <Button fullWidth size="compact-xs" variant="light" color={phase.color} mt="sm" onClick={(event) => { event.stopPropagation(); openProject(project); }}>Open Project</Button>
+                          </Card>
+                        );
+                      })}
+                      {!phaseProjects.length && <Text size="xs" c="dimmed" ta="center" py="md">No jobs in this stage</Text>}
+                    </Stack>
+                  </Paper>
+                );
+              })}
+            </div>
+          </ScrollArea>
         </MWPanel>
       )}
 
