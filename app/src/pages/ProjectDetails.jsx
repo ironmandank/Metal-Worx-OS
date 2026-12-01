@@ -47,11 +47,13 @@ import {
   IconPhone,
   IconProgressCheck,
   IconPrinter,
+  IconPlus,
   IconRefresh,
   IconRoute,
   IconSettingsAutomation,
   IconShoppingCart,
   IconTimeline,
+  IconTrash,
   IconUser,
   IconUsers,
 } from "@tabler/icons-react";
@@ -3950,85 +3952,30 @@ function ProjectDetails({
                 color="blue"
               >
                 <Stack gap="md">
-                  {project.site_visit_required && (
-                    <>
-                      <DateTimePicker
-                        label="Site Visit Start"
-                        value={
-                          project.site_visit_start
-                            ? new Date(project.site_visit_start)
-                            : null
-                        }
-                        onChange={(value) =>
-                          updateLocal("site_visit_start", value)
-                        }
-                      />
+                  <Text fw={800} size="sm">Schedule field work</Text>
+                  <Text size="xs" c="dimmed">Add dates here and they will appear on the shared Field Schedule calendar.</Text>
+                  <DateTimePicker label="Site Visit Start" value={project.site_visit_start ? new Date(project.site_visit_start) : null} onChange={(value) => updateLocal("site_visit_start", value)} clearable />
+                  <DateTimePicker label="Site Visit End" value={project.site_visit_end ? new Date(project.site_visit_end) : null} onChange={(value) => updateLocal("site_visit_end", value)} clearable />
 
-                      <DateTimePicker
-                        label="Site Visit End"
-                        value={
-                          project.site_visit_end
-                            ? new Date(project.site_visit_end)
-                            : null
-                        }
-                        onChange={(value) =>
-                          updateLocal("site_visit_end", value)
-                        }
-                      />
-                    </>
-                  )}
+                  <DateTimePicker label="Test Fit Start" value={project.test_fit_start ? new Date(project.test_fit_start) : null} onChange={(value) => updateLocal("test_fit_start", value)} clearable />
+                  <DateTimePicker label="Test Fit End" value={project.test_fit_end ? new Date(project.test_fit_end) : null} onChange={(value) => updateLocal("test_fit_end", value)} clearable />
 
-                  {project.test_fit_required && (
-                    <>
-                      <DateTimePicker
-                        label="Test Fit Start"
-                        value={
-                          project.test_fit_start
-                            ? new Date(project.test_fit_start)
-                            : null
-                        }
-                        onChange={(value) =>
-                          updateLocal("test_fit_start", value)
-                        }
-                      />
-
-                      <DateTimePicker
-                        label="Test Fit End"
-                        value={
-                          project.test_fit_end
-                            ? new Date(project.test_fit_end)
-                            : null
-                        }
-                        onChange={(value) => updateLocal("test_fit_end", value)}
-                      />
-                    </>
-                  )}
-
-                  {project.install_required && (
-                    <>
-                      <DateTimePicker
-                        label="Install Start"
-                        value={
-                          project.install_start
-                            ? new Date(project.install_start)
-                            : null
-                        }
-                        onChange={(value) =>
-                          updateLocal("install_start", value)
-                        }
-                      />
-
-                      <DateTimePicker
-                        label="Install End"
-                        value={
-                          project.install_end
-                            ? new Date(project.install_end)
-                            : null
-                        }
-                        onChange={(value) => updateLocal("install_end", value)}
-                      />
-                    </>
-                  )}
+                  <DateTimePicker label="Install Start" value={project.install_start ? new Date(project.install_start) : null} onChange={(value) => updateLocal("install_start", value)} clearable />
+                  <DateTimePicker label="Install End" value={project.install_end ? new Date(project.install_end) : null} onChange={(value) => updateLocal("install_end", value)} clearable />
+                  <DateTimePicker label="Assembly Date" value={project.assembly_start ? new Date(project.assembly_start) : null} onChange={(value) => updateLocal("assembly_start", value)} clearable />
+                  <Divider label="Other scheduled work" />
+                  <Stack gap="sm">
+                    {(project.field_schedule_events || []).map((event, index) => (
+                      <Paper key={event.id || index} withBorder radius="md" p="sm">
+                        <Group align="flex-end" wrap="nowrap">
+                          <TextInput label="What is scheduled?" placeholder="For example: Delivery or final measure" value={event.title || ""} onChange={(e) => updateLocal("field_schedule_events", (project.field_schedule_events || []).map((item, itemIndex) => itemIndex === index ? { ...item, title: e.currentTarget.value } : item))} style={{ flex: 1 }} />
+                          <DateInput label="Date" value={event.date || null} onChange={(value) => updateLocal("field_schedule_events", (project.field_schedule_events || []).map((item, itemIndex) => itemIndex === index ? { ...item, date: value } : item))} clearable />
+                          <Button aria-label="Remove other scheduled work" variant="subtle" color="red" onClick={() => updateLocal("field_schedule_events", (project.field_schedule_events || []).filter((_, itemIndex) => itemIndex !== index))}><IconTrash size={17} /></Button>
+                        </Group>
+                      </Paper>
+                    ))}
+                    <Button variant="light" leftSection={<IconPlus size={17} />} onClick={() => updateLocal("field_schedule_events", [...(project.field_schedule_events || []), { id: `${Date.now()}-${Math.random().toString(16).slice(2)}`, title: "", date: null }])}>Add Other Date</Button>
+                  </Stack>
 
                   <DateInput
                     label="Target Completion Date"
@@ -4063,6 +4010,8 @@ function ProjectDetails({
                         test_fit_end: project.test_fit_end || null,
                         install_start: project.install_start || null,
                         install_end: project.install_end || null,
+                        assembly_start: project.assembly_start || null,
+                        field_schedule_events: (project.field_schedule_events || []).filter((event) => event.title?.trim() && event.date).map((event) => ({ ...event, title: event.title.trim() })),
                         install_status:
                           project.install_required &&
                           project.install_start &&
@@ -4100,6 +4049,11 @@ function ProjectDetails({
                   {
                     label: "Installation",
                     value: formatDateTime(project.install_start),
+                    icon: IconSettingsAutomation,
+                  },
+                  {
+                    label: "Assembly",
+                    value: formatDateTime(project.assembly_start),
                     icon: IconSettingsAutomation,
                   },
                   {
