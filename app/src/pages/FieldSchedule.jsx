@@ -105,6 +105,7 @@ function getProjectPerson(project, customer) {
   return (
     project.contact_name ||
     project.customer_contact_name ||
+    project.customer_name ||
     getCustomerName(customer) ||
     "Customer not assigned"
   );
@@ -370,11 +371,15 @@ function FieldSchedule({ setPage, setSelectedProject }) {
     };
 
     prequoteVisits.forEach((visit) => add(visit.requested_visit_date, {
-      id: `prequote-${visit.id}`, type: "Site Visit", label: visit.customer_name || "Estimate Visit",
+      id: `prequote-${visit.id}`, type: "Estimate Visit", label: `${visit.customer_name || "Potential Customer"} — Estimate Visit`,
+      customerName: visit.customer_name || "Potential Customer",
       owner: visit.assigned_estimator || "Unassigned", location: visit.job_site_address || "Address not entered", kind: "visit",
     }));
     entries.forEach((entry) => add(entry.start, {
-      id: entry.id, type: entry.type, label: entry.project.project_name || entry.project.project_number,
+      id: entry.id, type: entry.type,
+      customerName: getProjectPerson(entry.project, entry.customer),
+      projectLabel: getProjectItem(entry.project),
+      label: `${getProjectPerson(entry.project, entry.customer)} — ${entry.type}`,
       owner: getOwner(entry.project), location: getLocation(entry.project), project: entry.project,
       kind: entry.type === "Installation" ? "install" : entry.type === "Test Fit" ? "test" : "visit",
     }));
@@ -384,13 +389,16 @@ function FieldSchedule({ setPage, setSelectedProject }) {
       const duration = Math.max(Number(project.planned_duration_days || 1), 1);
       for (let index = 0; index < duration; index += 1) {
         add(addDays(project.planned_start_date, index), {
-          id: `planned-${project.id}-${index}`, type: "Planned Project", label: project.project_name || project.project_number,
+          id: `planned-${project.id}-${index}`, type: "Planned Project",
+          customerName: getProjectPerson(project, customers[project.customer_id]),
+          projectLabel: getProjectItem(project),
+          label: `${getProjectPerson(project, customers[project.customer_id])} — Planned Project`,
           owner: getOwner(project), location: getLocation(project), project, kind: cleared ? "project" : "tentative",
         });
       }
     });
     return result;
-  }, [entries, prequoteVisits, projects]);
+  }, [customers, entries, prequoteVisits, projects]);
 
   const unscheduledWork = useMemo(() => [
     ...prequoteVisits
@@ -835,12 +843,12 @@ function FieldSchedule({ setPage, setSelectedProject }) {
         </Paper>
       </MWPanel>
 
-      <Modal opened={Boolean(selectedDay)} onClose={() => setSelectedDay(null)} centered size="lg" title={selectedDay ? selectedDay.toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", year: "numeric" }) : "Scheduled Work"}>
+      <Modal opened={Boolean(selectedDay)} onClose={() => setSelectedDay(null)} centered size="lg" title={selectedDay ? <Text size="lg" fw={900} c="gray.0">{selectedDay.toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", year: "numeric" })}</Text> : "Scheduled Work"}>
         <Stack gap="sm">
           {selectedDay && (calendarEntriesByDay[dateKey(selectedDay)] || []).length ? (calendarEntriesByDay[dateKey(selectedDay)] || []).map((entry) => (
             <Paper key={entry.id} withBorder radius="md" p="md">
               <Group justify="space-between" align="flex-start">
-                <div><Group gap="xs"><Text fw={900}>{entry.label}</Text><Badge color={entry.kind === "install" ? "green" : entry.kind === "test" ? "orange" : entry.kind === "project" ? "violet" : entry.kind === "tentative" ? "yellow" : "blue"}>{entry.kind === "tentative" ? "Tentative Hold" : entry.type}</Badge></Group><Text size="sm">{entry.location}</Text><Text size="xs" c="dimmed">Assigned to: {entry.owner}</Text></div>
+                <div><Group gap="xs"><Text fw={900}>{entry.customerName || entry.label}</Text><Badge color={entry.kind === "install" ? "green" : entry.kind === "test" ? "orange" : entry.kind === "project" ? "violet" : entry.kind === "tentative" ? "yellow" : "blue"}>{entry.kind === "tentative" ? "Tentative Hold" : entry.type}</Badge></Group>{entry.projectLabel && <Text size="sm" c="gray.2">{entry.projectLabel}</Text>}<Text size="sm">{entry.location}</Text><Text size="xs" c="dimmed">Assigned to: {entry.owner}</Text></div>
                 {entry.project && <Button size="xs" variant="light" onClick={() => openProject(entry.project)}>Open Project</Button>}
               </Group>
             </Paper>
