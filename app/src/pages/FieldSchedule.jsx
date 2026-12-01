@@ -92,8 +92,16 @@ function isFinanciallyCleared(project) {
 function getCustomerName(customer) {
   if (!customer) return "";
 
+  const firstName = String(customer.first_name || "").trim();
+  const lastName = String(customer.last_name || "").trim();
+  const normalizedLastName = lastName.toLowerCase();
+  const normalizedFirstName = firstName.toLowerCase();
+  const fullName = firstName && normalizedLastName.startsWith(`${normalizedFirstName} `)
+    ? lastName
+    : [firstName, lastName].filter(Boolean).join(" ").trim();
+
   return (
-    `${customer.first_name || ""} ${customer.last_name || ""}`.trim() ||
+    fullName ||
     customer.contact_name ||
     customer.name ||
     customer.company_name ||
@@ -371,14 +379,16 @@ function FieldSchedule({ setPage, setSelectedProject }) {
     };
 
     prequoteVisits.forEach((visit) => add(visit.requested_visit_date, {
-      id: `prequote-${visit.id}`, type: "Estimate Visit", label: `${visit.customer_name || "Potential Customer"} — Estimate Visit`,
+      id: `prequote-${visit.id}`, type: "Estimate Visit", stage: "Estimate Visit", label: `${visit.customer_name || "Potential Customer"} — Estimate Visit`,
       customerName: visit.customer_name || "Potential Customer",
+      streetAddress: visit.job_site_address || "Address not entered",
       owner: visit.assigned_estimator || "Unassigned", location: visit.job_site_address || "Address not entered", kind: "visit",
     }));
     entries.forEach((entry) => add(entry.start, {
       id: entry.id, type: entry.type,
+      stage: entry.type,
       customerName: getProjectPerson(entry.project, entry.customer),
-      projectLabel: getProjectItem(entry.project),
+      streetAddress: entry.project.job_address || getLocation(entry.project),
       label: `${getProjectPerson(entry.project, entry.customer)} — ${entry.type}`,
       owner: getOwner(entry.project), location: getLocation(entry.project), project: entry.project,
       kind: entry.type === "Installation" ? "install" : entry.type === "Test Fit" ? "test" : "visit",
@@ -388,11 +398,13 @@ function FieldSchedule({ setPage, setSelectedProject }) {
       const cleared = isFinanciallyCleared(project);
       const duration = Math.max(Number(project.planned_duration_days || 1), 1);
       for (let index = 0; index < duration; index += 1) {
+        const stage = project.status || "Planned Project";
+        const customerName = getProjectPerson(project, customers[project.customer_id]);
         add(addDays(project.planned_start_date, index), {
-          id: `planned-${project.id}-${index}`, type: "Planned Project",
-          customerName: getProjectPerson(project, customers[project.customer_id]),
-          projectLabel: getProjectItem(project),
-          label: `${getProjectPerson(project, customers[project.customer_id])} — Planned Project`,
+          id: `planned-${project.id}-${index}`, type: stage, stage,
+          customerName,
+          streetAddress: project.job_address || getLocation(project),
+          label: `${customerName} — ${stage}`,
           owner: getOwner(project), location: getLocation(project), project, kind: cleared ? "project" : "tentative",
         });
       }
@@ -848,7 +860,7 @@ function FieldSchedule({ setPage, setSelectedProject }) {
           {selectedDay && (calendarEntriesByDay[dateKey(selectedDay)] || []).length ? (calendarEntriesByDay[dateKey(selectedDay)] || []).map((entry) => (
             <Paper key={entry.id} withBorder radius="md" p="md">
               <Group justify="space-between" align="flex-start">
-                <div><Group gap="xs"><Text fw={900}>{entry.customerName || entry.label}</Text><Badge color={entry.kind === "install" ? "green" : entry.kind === "test" ? "orange" : entry.kind === "project" ? "violet" : entry.kind === "tentative" ? "yellow" : "blue"}>{entry.kind === "tentative" ? "Tentative Hold" : entry.type}</Badge></Group>{entry.projectLabel && <Text size="sm" c="gray.2">{entry.projectLabel}</Text>}<Text size="sm">{entry.location}</Text><Text size="xs" c="dimmed">Assigned to: {entry.owner}</Text></div>
+                <div><Group gap="xs"><Text fw={900}>{entry.customerName || entry.label}</Text><Badge color={entry.kind === "install" ? "green" : entry.kind === "test" ? "orange" : entry.kind === "project" ? "violet" : entry.kind === "tentative" ? "yellow" : "blue"}>{entry.stage || entry.type}</Badge>{entry.kind === "tentative" && <Badge color="yellow">Tentative Hold</Badge>}</Group><Text size="sm">{entry.streetAddress || entry.location}</Text><Text size="xs" c="dimmed">Assigned to: {entry.owner}</Text></div>
                 {entry.project && <Button size="xs" variant="light" onClick={() => openProject(entry.project)}>Open Project</Button>}
               </Group>
             </Paper>
