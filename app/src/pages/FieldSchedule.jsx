@@ -48,7 +48,7 @@ const FIELD_CALENDAR_STYLES = `
   .mw-field-day-head { display:flex; justify-content:space-between; gap:5px; margin-bottom:5px; font-weight:900; }
   .mw-field-day-head small { color:#7f8c95; font-size:9px; text-transform:uppercase; }
   .mw-field-event { margin-top:5px; padding:5px 6px; border-left:4px solid #228be6; border-radius:4px; background:#20282e; color:#fff; font-size:9px; font-weight:800; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-  .mw-field-event.project { border-left-color:#7950f2; } .mw-field-event.tentative { border-left-color:#fab005; border-style:dashed; } .mw-field-event.visit { border-left-color:#228be6; } .mw-field-event.install { border-left-color:#40c057; } .mw-field-event.test { border-left-color:#fd7e14; }
+  .mw-field-event.project { border-left-color:#7950f2; } .mw-field-event.tentative { border-left-color:#fab005; border-style:dashed; } .mw-field-event.visit { border-left-color:#228be6; } .mw-field-event.install { border-left-color:#40c057; } .mw-field-event.test { border-left-color:#fd7e14; } .mw-field-event.assembly { border-left-color:#12b886; } .mw-field-event.other { border-left-color:#be4bdb; }
 `;
 
 const SCHEDULE_TYPES = {
@@ -73,6 +73,13 @@ const SCHEDULE_TYPES = {
     icon: IconTruckDelivery,
     color: "violet",
   },
+  Assembly: {
+    startField: "assembly_start",
+    statusField: "assembly_status",
+    icon: IconTool,
+    color: "teal",
+  },
+  Other: { icon: IconAlertTriangle, color: "grape" },
 };
 
 function getStatusColor(status) {
@@ -265,14 +272,15 @@ function buildScheduleEntries(projects, customers) {
         type: "Installation",
         required: project.install_required,
       },
+      { type: "Assembly", required: project.assembly_required },
     ];
 
-    definitions.forEach(({ type, required }) => {
+    definitions.forEach(({ type }) => {
       const config = SCHEDULE_TYPES[type];
       const start = project[config.startField];
       const status = project[config.statusField] || "Not Started";
 
-      if (!required || !start || status === "Completed") return;
+      if (!start || status === "Completed") return;
 
       entries.push({
         id: `${type}-${project.id}`,
@@ -284,6 +292,24 @@ function buildScheduleEntries(projects, customers) {
         status,
         config,
         timing: getTiming(start),
+      });
+    });
+  });
+
+  (projects || []).forEach((project) => {
+    (project.field_schedule_events || []).forEach((event) => {
+      if (!event?.title?.trim() || !event.date) return;
+      entries.push({
+        id: `Other-${project.id}-${event.id}`,
+        type: "Other",
+        project,
+        customer: customers[project.customer_id] || null,
+        start: event.date,
+        end: null,
+        status: "Scheduled",
+        config: SCHEDULE_TYPES.Other,
+        eventTitle: event.title.trim(),
+        timing: getTiming(event.date),
       });
     });
   });
@@ -373,7 +399,7 @@ function FieldSchedule({ setPage, setSelectedProject }) {
     const result = {};
     const add = (day, entry) => {
       if (!day) return;
-      const key = dateKey(day);
+      const key = typeof day === "string" && /^\d{4}-\d{2}-\d{2}$/.test(day) ? day : dateKey(day);
       if (!result[key]) result[key] = [];
       result[key].push(entry);
     };
@@ -389,9 +415,10 @@ function FieldSchedule({ setPage, setSelectedProject }) {
       stage: entry.type,
       customerName: getProjectPerson(entry.project, entry.customer),
       streetAddress: entry.project.job_address || getLocation(entry.project),
-      label: `${getProjectPerson(entry.project, entry.customer)} — ${entry.type}`,
+      label: `${getProjectPerson(entry.project, entry.customer)} — ${entry.eventTitle ? `${entry.eventTitle} (Other)` : entry.type}`,
       owner: getOwner(entry.project), location: getLocation(entry.project), project: entry.project,
-      kind: entry.type === "Installation" ? "install" : entry.type === "Test Fit" ? "test" : "visit",
+      kind: entry.type === "Installation" ? "install" : entry.type === "Test Fit" ? "test" : entry.type === "Assembly" ? "assembly" : entry.type === "Other" ? "other" : "visit",
+      eventTitle: entry.eventTitle,
     }));
     projects.forEach((project) => {
       if (!project.planned_start_date) return;
@@ -547,6 +574,8 @@ function FieldSchedule({ setPage, setSelectedProject }) {
       Installation: filteredEntries.filter(
         (entry) => entry.type === "Installation"
       ),
+      Assembly: filteredEntries.filter((entry) => entry.type === "Assembly"),
+      Other: filteredEntries.filter((entry) => entry.type === "Other"),
     }),
     [filteredEntries]
   );
@@ -787,7 +816,7 @@ function FieldSchedule({ setPage, setSelectedProject }) {
             <Button size="xs" variant="default" aria-label="Next month" onClick={() => setCalendarMonth((value) => moveMonth(value, 1))}><IconChevronRight size={16} /></Button>
           </Group>
           <Title order={3}>{calendarMonth.toLocaleDateString("en-US", { month: "long", year: "numeric" })}</Title>
-          <Group gap="sm"><Badge color="blue">Estimate Visit</Badge><Badge color="orange">Test Fit</Badge><Badge color="green">Install</Badge><Badge color="yellow">Tentative Hold</Badge><Badge color="violet">Confirmed Project</Badge></Group>
+          <Group gap="sm"><Badge color="blue">Site Visit</Badge><Badge color="orange">Test Fit</Badge><Badge color="green">Install</Badge><Badge color="teal">Assembly</Badge><Badge color="grape">Other</Badge><Badge color="yellow">Tentative Hold</Badge><Badge color="violet">Confirmed Project</Badge></Group>
         </Group>
         <ScrollArea type="auto">
           <div className="mw-field-calendar">
@@ -860,7 +889,7 @@ function FieldSchedule({ setPage, setSelectedProject }) {
           {selectedDay && (calendarEntriesByDay[dateKey(selectedDay)] || []).length ? (calendarEntriesByDay[dateKey(selectedDay)] || []).map((entry) => (
             <Paper key={entry.id} withBorder radius="md" p="md">
               <Group justify="space-between" align="flex-start">
-                <div><Group gap="xs"><Text fw={900}>{entry.customerName || entry.label}</Text><Badge color={entry.kind === "install" ? "green" : entry.kind === "test" ? "orange" : entry.kind === "project" ? "violet" : entry.kind === "tentative" ? "yellow" : "blue"}>{entry.stage || entry.type}</Badge>{entry.kind === "tentative" && <Badge color="yellow">Tentative Hold</Badge>}</Group><Text size="sm">{entry.streetAddress || entry.location}</Text><Text size="xs" c="dimmed">Assigned to: {entry.owner}</Text></div>
+                <div><Group gap="xs"><Text fw={900}>{entry.customerName || entry.label}</Text><Badge color={entry.kind === "install" ? "green" : entry.kind === "test" ? "orange" : entry.kind === "assembly" ? "teal" : entry.kind === "other" ? "grape" : entry.kind === "project" ? "violet" : entry.kind === "tentative" ? "yellow" : "blue"}>{entry.stage || entry.type}</Badge>{entry.kind === "tentative" && <Badge color="yellow">Tentative Hold</Badge>}</Group>{entry.eventTitle && <Text size="sm" fw={700}>{entry.eventTitle}</Text>}<Text size="sm">{entry.streetAddress || entry.location}</Text><Text size="xs" c="dimmed">Assigned to: {entry.owner}</Text></div>
                 {entry.project && <Button size="xs" variant="light" onClick={() => openProject(entry.project)}>Open Project</Button>}
               </Group>
             </Paper>
@@ -927,7 +956,7 @@ function FieldSchedule({ setPage, setSelectedProject }) {
 
           <Select
             label="Field Work Type"
-            data={["All", "Site Visit", "Test Fit", "Installation"]}
+            data={["All", "Site Visit", "Test Fit", "Installation", "Assembly", "Other"]}
             value={typeFilter}
             onChange={(value) => setTypeFilter(value || "All")}
             allowDeselect={false}
@@ -976,6 +1005,8 @@ function FieldSchedule({ setPage, setSelectedProject }) {
             "Installations",
             "active installations"
           )}
+          {renderScheduleGroup("Assembly", "Assembly", "assembly dates")}
+          {renderScheduleGroup("Other", "Other Scheduled Work", "other scheduled events")}
         </>
       )}
     </Stack>
