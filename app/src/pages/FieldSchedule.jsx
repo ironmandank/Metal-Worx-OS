@@ -43,7 +43,10 @@ import { addDays, buildMonthGrid, dateKey, firstOfMonth, moveMonth } from "../li
 const FIELD_CALENDAR_STYLES = `
   .mw-field-calendar { display:grid; grid-template-columns:repeat(7,minmax(130px,1fr)); min-width:910px; border-left:1px solid #2b343a; border-bottom:1px solid #2b343a; }
   .mw-field-weekday { padding:9px; text-align:center; background:#11181d; border-top:1px solid #2b343a; border-right:1px solid #2b343a; color:#9ca8b0; font-size:10px; font-weight:900; text-transform:uppercase; }
+  .mw-field-week-row { position:relative; display:grid; grid-column:1 / -1; grid-template-columns:repeat(7,minmax(130px,1fr)); }
   .mw-field-day { min-height:125px; padding:8px; background:#0e1418; border-top:1px solid #2b343a; border-right:1px solid #2b343a; cursor:pointer; }
+  .mw-field-week-row .mw-field-day { height:100%; }
+  .mw-field-event--range { position:absolute; height:18px; margin:0; padding:3px 6px; z-index:2; border-radius:4px; cursor:pointer; }
   .mw-field-day:hover { background:#172127; } .mw-field-day.outside { opacity:.42; } .mw-field-day.today { box-shadow:inset 0 0 0 2px #e31b2f; }
   .mw-field-day-head { display:flex; justify-content:space-between; gap:5px; margin-bottom:5px; font-weight:900; }
   .mw-field-day-head small { color:#7f8c95; font-size:9px; text-transform:uppercase; }
@@ -461,9 +464,14 @@ function FieldSchedule({ setPage, setSelectedProject }) {
       getPlannedCalendarDays(project).forEach((day, index) => {
         const stage = project.status || "Planned Project";
         const customerName = getProjectPerson(project, customers[project.customer_id]);
+        const plannedDays = getPlannedCalendarDays(project);
+        const rangeStart = String(project.planned_start_date).slice(0, 10);
+        const rangeEnd = dateKey(plannedDays[plannedDays.length - 1] || day);
         add(day, {
-          id: `planned-${project.id}-${index}`, type: stage, stage,
-          customerName,
+          id: `planned-${project.id}-${index}`, spanId: `planned-span-${project.id}`,
+          spanStart: rangeStart, spanEnd: rangeEnd,
+          isMultiDayRange: rangeStart < rangeEnd,
+          type: stage, stage, customerName,
           streetAddress: project.job_address || getLocation(project),
           label: `${customerName} — ${stage}`,
           owner: getOwner(project), location: getLocation(project), project, kind: cleared ? "project" : "tentative",
@@ -855,14 +863,83 @@ function FieldSchedule({ setPage, setSelectedProject }) {
         <ScrollArea type="auto">
           <div className="mw-field-calendar">
             {["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"].map((day) => <div className="mw-field-weekday" key={day}>{day}</div>)}
-            {calendarDays.map((day) => {
-              const key = dateKey(day);
-              const dayEntries = calendarEntriesByDay[key] || [];
-              return <div key={key} className={`mw-field-day ${day.getMonth() !== calendarMonth.getMonth() ? "outside" : ""} ${key === dateKey(new Date()) ? "today" : ""}`} role="button" tabIndex={0} onClick={() => setSelectedDay(day)} onKeyDown={(event) => { if (["Enter", " "].includes(event.key)) setSelectedDay(day); }}>
-                <div className="mw-field-day-head"><span>{day.getDate()}</span><small>{dayEntries.length ? `${dayEntries.length} scheduled` : "Open"}</small></div>
-                {dayEntries.slice(0, 4).map((entry) => <div key={entry.id} className={`mw-field-event ${entry.kind}`} title={`${entry.type}: ${entry.label}`}>{entry.label}</div>)}
-                {dayEntries.length > 4 && <Text size="xs" c="dimmed" mt={4}>+{dayEntries.length - 4} more</Text>}
-              </div>;
+            {Array.from({ length: Math.ceil(calendarDays.length / 7) }, (_, weekIndex) => {
+              const weekDays = calendarDays.slice(weekIndex * 7, weekIndex * 7 + 7);
+              const firstKey = dateKey(weekDays[0]);
+              const lastKey = dateKey(weekDays[6]);
+              const spansById = new Map();
+              weekDays.forEach((weekDay) => {
+                (calendarEntriesByDay[dateKey(weekDay)] || []).forEach((entry) => {
+                  if (entry.isMultiDayRange) spansById.set(entry.spanId, entry);
+                });
+              });
+              const laneEnds = [];
+              const rangeBars = [...spansById.values()]
+                .filter((entry) => entry.spanStart <= lastKey && entry.spanEnd >= firstKey)
+                .map((entry) => {
+                  let startIndex = weekDays.findIndex((weekDay) => dateKey(weekDay) >= entry.spanStart);
+                  if (startIndex < 0) startIndex = 0;
+                  let endIndex = -1;
+                  weekDays.forEach((weekDay, index) => {
+                    if (dateKey(weekDay) <= entry.spanEnd) endIndex = index;
+                  });
+                  endIndex = Math.max(startIndex, endIndex);
+                  let lane = laneEnds.findIndex((lastEnd) => lastEnd < startIndex);
+                  if (lane < 0) {
+                    lane = laneEnds.length;
+                    laneEnds.push(endIndex);
+                  } else {
+                    laneEnds[lane] = endIndex;
+                  }
+                  return { entry, startIndex, endIndex, lane };
+                })
+                .sort((left, right) => left.startIndex - right.startIndex);
+              const laneCount = rangeBars.reduce((max, bar) => Math.max(max, bar.lane + 1), 0);
+
+              return (
+                <div className="mw-field-week-row" key={weekIndex}>
+                  {weekDays.map((day, columnIndex) => {
+                    const key = dateKey(day);
+                    const dayEntries = calendarEntriesByDay[key] || [];
+                    const inlineEntries = dayEntries.filter((entry) => !entry.isMultiDayRange);
+                    return (
+                      <div
+                        key={key}
+                        className={["mw-field-day", day.getMonth() !== calendarMonth.getMonth() ? "outside" : "", key === dateKey(new Date()) ? "today" : ""].filter(Boolean).join(" ")}
+                        style={{ gridColumn: columnIndex + 1, gridRow: 1 }}
+                        role="button"
+                        tabIndex={0}
+                        onClick={() => setSelectedDay(day)}
+                        onKeyDown={(event) => { if (["Enter", " "].includes(event.key)) setSelectedDay(day); }}
+                      >
+                        <div className="mw-field-day-head"><span>{day.getDate()}</span><small>{dayEntries.length ? `${dayEntries.length} scheduled` : "Open"}</small></div>
+                        <div style={{ marginTop: laneCount * 22 }}>
+                          {inlineEntries.slice(0, 4).map((entry) => <div key={entry.id} className={`mw-field-event ${entry.kind}`} title={`${entry.type}: ${entry.label}`}>{entry.label}</div>)}
+                          {inlineEntries.length > 4 && <Text size="xs" c="dimmed" mt={4}>+{inlineEntries.length - 4} more</Text>}
+                        </div>
+                      </div>
+                    );
+                  })}
+                  {rangeBars.map(({ entry, startIndex, endIndex, lane }) => (
+                    <div
+                      key={`${entry.spanId}-week-${weekIndex}`}
+                      className={`mw-field-event ${entry.kind} mw-field-event--range`}
+                      style={{
+                        left: `calc(${(startIndex * 100) / 7}% + 4px)`,
+                        width: `calc(${((endIndex - startIndex + 1) * 100) / 7}% - 8px)`,
+                        top: 31 + lane * 22,
+                      }}
+                      title={`${entry.type}: ${entry.label}`}
+                      role="button"
+                      tabIndex={0}
+                      onClick={() => setSelectedDay(weekDays[startIndex])}
+                      onKeyDown={(event) => { if (["Enter", " "].includes(event.key)) setSelectedDay(weekDays[startIndex]); }}
+                    >
+                      {entry.label}
+                    </div>
+                  ))}
+                </div>
+              );
             })}
           </div>
         </ScrollArea>
