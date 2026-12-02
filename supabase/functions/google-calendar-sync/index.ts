@@ -142,7 +142,7 @@ function projectEvent(
     project_site_visit: ["Site Visit", project.site_visit_start, project.site_visit_end],
     project_test_fit: ["Test Fit", project.test_fit_start, project.test_fit_end],
     project_install: ["Installation", project.install_start || project.install_date, project.install_end],
-    project_general_work: ["Outside Job", project.planned_start_date, project.target_completion_date],
+    project_general_work: ["Outside Job", project.planned_start_date, project.planned_end_date || project.target_completion_date],
   }[type];
   const [label, startAt, endAt] = schedule;
   const projectName = project.project_name || project.name || project.title || project.customer_name || project.project_number || `Project ${project.id}`;
@@ -422,7 +422,7 @@ async function syncCalendar(admin: any, connection: any, accessToken: string) {
               ? { install_start: times.start_at, install_end: times.end_at }
               : {
                   planned_start_date: times.start_at.slice(0, 10),
-                  target_completion_date: times.end_at.slice(0, 10),
+                  planned_end_date: times.end_at.slice(0, 10),
                 };
         const { error } = await admin.from("projects").update(patch).eq("id", sourceId);
         if (error) throw error;
