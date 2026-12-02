@@ -51,6 +51,7 @@ export default function NewOutsideJob({ setPage, setSelectedProject }) {
     state: "NC",
     zip_code: "",
     planned_start_date: null,
+    planned_end_date: null,
     due_date: null,
     notes: "",
   });
@@ -77,6 +78,10 @@ export default function NewOutsideJob({ setPage, setSelectedProject }) {
 
   async function saveJob(event) {
     event.preventDefault();
+    if (form.planned_start_date && form.planned_end_date && dateValue(form.planned_end_date) < dateValue(form.planned_start_date)) {
+      notifications.show({ title: "Invalid Schedule Range", message: "The through date must be on or after the scheduled date.", color: "orange" });
+      return;
+    }
     if (!form.project_name.trim()) {
       notifications.show({ title: "Job Name Required", message: "Enter a name for this job.", color: "orange" });
       return;
@@ -106,6 +111,7 @@ export default function NewOutsideJob({ setPage, setSelectedProject }) {
         priority: form.priority,
         work_location: "Outside Job",
         planned_start_date: dateValue(form.planned_start_date),
+        planned_end_date: dateValue(form.planned_end_date),
         due_date: dateValue(form.due_date),
         notes: form.notes.trim() || null,
         site_visit_required: false,
@@ -169,11 +175,14 @@ export default function NewOutsideJob({ setPage, setSelectedProject }) {
               }}
             />
             <Group grow>
-              <DateInput label="Scheduled Date" description="Shows this job on the company calendar." clearable value={form.planned_start_date} onChange={(value) => update("planned_start_date", value)} />
-              <DateInput label="Due Date" clearable value={form.due_date} onChange={(value) => update("due_date", value)} />
+              <DateInput label="Scheduled Date" description="First day on the company calendar." clearable value={form.planned_start_date} onChange={(value) => update("planned_start_date", value)} />
+              <DateInput label="Through Date" description="Last day on the calendar. Leave blank for one day." clearable minDate={form.planned_start_date || undefined} value={form.planned_end_date} onChange={(value) => update("planned_end_date", value)} />
             </Group>
             <Group grow>
+              <DateInput label="Due Date" clearable value={form.due_date} onChange={(value) => update("due_date", value)} />
               <TextInput label="Assigned To" placeholder="Optional" value={form.assigned_to} onChange={(event) => update("assigned_to", event.currentTarget.value)} />
+            </Group>
+            <Group grow>
               <TextInput label="Job Address" placeholder="Optional" value={form.job_address} onChange={(event) => update("job_address", event.currentTarget.value)} />
             </Group>
             <Group grow>
