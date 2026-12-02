@@ -122,6 +122,10 @@ function ProductionJobDetails({ selectedProductionJob, setPage, returnPage = "pr
   });
   const [savingDesignInstructions, setSavingDesignInstructions] = useState(false);
   const [designDraft, setDesignDraft] = useState(parseDesignInstructions(""));
+  const [itemEditOpen, setItemEditOpen] = useState(false);
+  const [itemEditSaving, setItemEditSaving] = useState(false);
+  const [activeOrderItem, setActiveOrderItem] = useState(null);
+  const [itemEditDraft, setItemEditDraft] = useState({ itemName: "", description: "", notes: "" });
   const [errorMessage, setErrorMessage] = useState("");
 
   function updateJobEditDraft(field, value) {
@@ -130,6 +134,49 @@ function ProductionJobDetails({ selectedProductionJob, setPage, returnPage = "pr
 
   function updateDesignDraft(field, value) {
     setDesignDraft((current) => ({ ...current, [field]: value }));
+  }
+
+  function openOrderItemEditor(item) {
+    setActiveOrderItem(item);
+    setItemEditDraft({
+      itemName: item.item_name || productsById[item.product_template_id]?.name || "",
+      description: item.description || "",
+      notes: item.notes || "",
+    });
+    setItemEditOpen(true);
+  }
+
+  async function saveOrderItemDetails() {
+    if (!activeOrderItem?.id || !order?.id) return;
+    setItemEditSaving(true);
+    try {
+      const { error } = await supabase
+        .from("customer_order_items")
+        .update({
+          item_name: itemEditDraft.itemName.trim() || null,
+          description: itemEditDraft.description.trim() || null,
+          notes: itemEditDraft.notes.trim() || null,
+        })
+        .eq("id", activeOrderItem.id)
+        .eq("order_id", order.id);
+      if (error) throw error;
+      await loadJobFolder();
+      setItemEditOpen(false);
+      setActiveOrderItem(null);
+      notifications.show({
+        title: "Product Details Updated",
+        message: "The customer-specific item name, description, and notes were saved.",
+        color: "green",
+      });
+    } catch (error) {
+      notifications.show({
+        title: "Product Details Could Not Be Saved",
+        message: error?.message || "Please try again.",
+        color: "red",
+      });
+    } finally {
+      setItemEditSaving(false);
+    }
   }
 
   function openJobEditor() {
@@ -476,8 +523,8 @@ function ProductionJobDetails({ selectedProductionJob, setPage, returnPage = "pr
       .map((item) => {
         const product = productsById[item.product_template_id];
         return (
-          product?.name ||
           item.item_name ||
+          product?.name ||
           item.description ||
           item.notes
         );
@@ -699,6 +746,43 @@ function ProductionJobDetails({ selectedProductionJob, setPage, returnPage = "pr
           <Group justify="flex-end">
             <Button variant="default" onClick={() => setJobEditModalOpen(false)}>Cancel</Button>
             <Button color="red" loading={savingJobInformation} onClick={saveJobInformation}>Save Job Information</Button>
+          </Group>
+        </Stack>
+      </Modal>
+
+      <Modal
+        opened={itemEditOpen}
+        onClose={() => !itemEditSaving && setItemEditOpen(false)}
+        title="Edit Customer Product Details"
+        centered
+        size="lg"
+      >
+        <Stack gap="md">
+          <TextInput
+            label="Product / Item Name"
+            description="This name applies to this order line only."
+            value={itemEditDraft.itemName}
+            onChange={(event) => setItemEditDraft((current) => ({ ...current, itemName: event.currentTarget.value }))}
+          />
+          <Textarea
+            label="Customer Description"
+            description="Update what the customer ordered or any agreed scope changes."
+            minRows={3}
+            autosize
+            value={itemEditDraft.description}
+            onChange={(event) => setItemEditDraft((current) => ({ ...current, description: event.currentTarget.value }))}
+          />
+          <Textarea
+            label="Item Design / Production Notes"
+            description="Keep line-specific logos, sizes, placement, colors, or other changes here."
+            minRows={4}
+            autosize
+            value={itemEditDraft.notes}
+            onChange={(event) => setItemEditDraft((current) => ({ ...current, notes: event.currentTarget.value }))}
+          />
+          <Group justify="flex-end">
+            <Button variant="default" onClick={() => setItemEditOpen(false)} disabled={itemEditSaving}>Cancel</Button>
+            <Button color="red" loading={itemEditSaving} onClick={saveOrderItemDetails}>Save Product Details</Button>
           </Group>
         </Stack>
       </Modal>
@@ -1096,17 +1180,24 @@ function ProductionJobDetails({ selectedProductionJob, setPage, returnPage = "pr
                           {product?.category || "Product"}
                         </Badge>
                         <Title order={4}>
-                          {product?.name ||
-                            item.item_name ||
+                          {item.item_name ||
+                            product?.name ||
                             item.description ||
                             "Product line"}
                         </Title>
                       </div>
-                      <Badge color="gray" variant="filled" size="lg">
-                        Qty {getLineQuantity(item)}
-                      </Badge>
+                      <Group gap="xs" wrap="wrap" justify="flex-end">
+                        <Badge color="gray" variant="filled" size="lg">Qty {getLineQuantity(item)}</Badge>
+                        <Button size="xs" variant="light" color="red" leftSection={<IconPencil size={15} />} onClick={() => openOrderItemEditor(item)}>Edit Product</Button>
+                      </Group>
                     </Group>
 
+                    {(item.description || item.notes) && (
+                      <Stack gap="xs">
+                        {item.description && <div><Text size="xs" fw={800} c="dimmed">CUSTOMER DESCRIPTION</Text><Text size="sm" style={{ whiteSpace: "pre-wrap" }}>{item.description}</Text></div>}
+                        {item.notes && <div><Text size="xs" fw={800} c="dimmed">ITEM DESIGN / PRODUCTION NOTES</Text><Text size="sm" style={{ whiteSpace: "pre-wrap" }}>{item.notes}</Text></div>}
+                      </Stack>
+                    )}
                     <SimpleGrid cols={2} spacing="sm">
                       <div>
                         <Text size="xs" fw={800} c="dimmed">SIZE</Text>
