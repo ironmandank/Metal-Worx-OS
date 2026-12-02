@@ -89,6 +89,28 @@ function updateAgeLabel(update) {
   return { label: `${days} days since update`, color: days >= 3 ? "red" : "orange" };
 }
 
+function getPlannedCalendarDays(project) {
+  if (!project?.planned_start_date) return [];
+
+  const start = String(project.planned_start_date).slice(0, 10);
+  const through = String(project.planned_end_date || "").slice(0, 10);
+  if (through && through >= start) {
+    const days = [];
+    for (let index = 0; index < 730; index += 1) {
+      const day = addDays(start, index);
+      days.push(day);
+      if (dateKey(day) >= through) break;
+    }
+    return days;
+  }
+
+  const duration = Math.max(Number(project.planned_duration_days || 1), 1);
+  return Array.from({ length: Math.min(duration, 730) }, (_, index) =>
+    addDays(start, index)
+  );
+}
+
+
 const OUTSIDE_WORKSPACES = [
   {
     key: "estimates",
@@ -1053,19 +1075,16 @@ function Projects({ setPage, setSelectedProject, setSelectedQuote, activeUser, a
     }));
 
     projects.forEach((project) => {
-      if (project.planned_start_date) {
-      const duration = Math.max(Number(project.planned_duration_days || 1), 1);
-      for (let index = 0; index < duration; index += 1) {
-          addEntry(addDays(project.planned_start_date, index), {
-            id: `project-${project.id}-${index}`,
-            kind: "project",
-            label: project.project_name || project.project_number,
-            owner: project.assigned_to || project.intake_owner || "Unassigned",
-            location: project.work_location || project.job_address || "Location not entered",
-            project,
-          });
-        }
-      }
+      getPlannedCalendarDays(project).forEach((day, index) => {
+        addEntry(day, {
+          id: `project-${project.id}-${index}`,
+          kind: "project",
+          label: project.project_name || project.project_number,
+          owner: project.assigned_to || project.intake_owner || "Unassigned",
+          location: project.work_location || project.job_address || "Location not entered",
+          project,
+        });
+      });
 
       [
         ["site_visit", project.site_visit_start || project.site_visit_date, "Site Visit"],
@@ -1499,14 +1518,23 @@ function Projects({ setPage, setSelectedProject, setSelectedQuote, activeUser, a
 
   async function addOutsideJobToCalendar() {
     if (!scheduleTarget) return;
-    const scheduledDateKey = dateInputKey(scheduleDateDrafts[scheduleTarget.id]);
+    const scheduleDraft = scheduleDateDrafts[scheduleTarget.id] || {};
+    const scheduledDateKey = dateInputKey(scheduleDraft.start);
+    const throughDateKey = dateInputKey(scheduleDraft.end);
     if (!scheduledDateKey) {
       notifications.show({ title: "Choose a Date First", message: "Select a scheduled date, then add the job to the Company Calendar.", color: "orange" });
       return;
     }
-    const updates = { planned_start_date: scheduledDateKey };
+    if (throughDateKey && throughDateKey < scheduledDateKey) {
+      notifications.show({ title: "Invalid Schedule Range", message: "The through date must be on or after the scheduled date.", color: "orange" });
+      return;
+    }
+    const updates = { planned_start_date: scheduledDateKey, planned_end_date: throughDateKey || null };
     if (["New", "Needs Scheduling", "Ready for Production"].includes(scheduleTarget.status)) updates.status = "Scheduled";
-    const saved = await updateJobCard(scheduleTarget, updates, `Added to Company Calendar for ${formatDate(scheduledDateKey)}.`);
+    const rangeLabel = throughDateKey && throughDateKey !== scheduledDateKey
+      ? `${formatDate(scheduledDateKey)} through ${formatDate(throughDateKey)}`
+      : formatDate(scheduledDateKey);
+    const saved = await updateJobCard(scheduleTarget, updates, `Added to Company Calendar for ${rangeLabel}.`);
     if (saved) {
       setScheduleDateDrafts((current) => {
         const next = { ...current };
@@ -2829,7 +2857,13 @@ function Projects({ setPage, setSelectedProject, setSelectedQuote, activeUser, a
                         <>
                           <Button size="compact-xs" variant="light" color="blue" leftSection={<IconCalendarEvent size={14} />} onClick={() => {
                             setScheduleTarget(project);
-                            setScheduleDateDrafts((current) => ({ ...current, [project.id]: dateInputValue(project.planned_start_date) }));
+                            setScheduleDateDrafts((current) => ({
+                              ...current,
+                              [project.id]: {
+                                start: dateInputValue(project.planned_start_date),
+                                end: dateInputValue(project.planned_end_date),
+                              },
+                            }));
                           }}>
                             Add to Calendar
                           </Button>
@@ -2866,10 +2900,11 @@ function Projects({ setPage, setSelectedProject, setSelectedQuote, activeUser, a
       <Modal opened={Boolean(scheduleTarget)} onClose={() => setScheduleTarget(null)} title="Add Job to Company Calendar" centered>
         <Stack>
           <Text size="sm" c="dimmed">{scheduleTarget ? getProjectIdentity(scheduleTarget, customers[scheduleTarget.customer_id]) : ""}</Text>
-          <DateInput label="Scheduled date" value={scheduleTarget ? scheduleDateDrafts[scheduleTarget.id] : null} onChange={(value) => scheduleTarget && setScheduleDateDrafts((current) => ({ ...current, [scheduleTarget.id]: value }))} />
+          <DateInput label="Scheduled date" description="First day on the calendar" value={scheduleTarget ? scheduleDateDrafts[scheduleTarget.id]?.start || null : null} onChange={(value) => scheduleTarget && setScheduleDateDrafts((current) => ({ ...current, [scheduleTarget.id]: { ...current[scheduleTarget.id], start: value } }))} />
+          <DateInput label="Through date" description="Last day on the calendar; leave blank for a one day job" minDate={scheduleTarget ? scheduleDateDrafts[scheduleTarget.id]?.start || undefined : undefined} value={scheduleTarget ? scheduleDateDrafts[scheduleTarget.id]?.end || null : null} onChange={(value) => scheduleTarget && setScheduleDateDrafts((current) => ({ ...current, [scheduleTarget.id]: { ...current[scheduleTarget.id], end: value } }))} clearable />
           <Group justify="flex-end">
             <Button variant="default" onClick={() => setScheduleTarget(null)}>Cancel</Button>
-            <Button color="blue" leftSection={<IconCalendarEvent size={16} />} loading={Boolean(scheduleTarget && savingCardProjectId === scheduleTarget.id)} disabled={!scheduleTarget || !dateInputKey(scheduleDateDrafts[scheduleTarget.id])} onClick={addOutsideJobToCalendar}>Add to Calendar</Button>
+            <Button color="blue" leftSection={<IconCalendarEvent size={16} />} loading={Boolean(scheduleTarget && savingCardProjectId === scheduleTarget.id)} disabled={!scheduleTarget || !dateInputKey(scheduleDateDrafts[scheduleTarget.id]?.start)} onClick={addOutsideJobToCalendar}>Add to Calendar</Button>
           </Group>
         </Stack>
       </Modal>
