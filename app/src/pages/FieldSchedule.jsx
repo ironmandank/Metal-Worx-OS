@@ -461,12 +461,12 @@ function FieldSchedule({ setPage, setSelectedProject }) {
     projects.forEach((project) => {
       if (!project.planned_start_date) return;
       const cleared = isFinanciallyCleared(project);
-      getPlannedCalendarDays(project).forEach((day, index) => {
+      const plannedDays = getPlannedCalendarDays(project);
+      const rangeStart = String(project.planned_start_date).slice(0, 10);
+      const rangeEnd = dateKey(plannedDays[plannedDays.length - 1] || project.planned_start_date);
+      plannedDays.forEach((day, index) => {
         const stage = project.status || "Planned Project";
         const customerName = getProjectPerson(project, customers[project.customer_id]);
-        const plannedDays = getPlannedCalendarDays(project);
-        const rangeStart = String(project.planned_start_date).slice(0, 10);
-        const rangeEnd = dateKey(plannedDays[plannedDays.length - 1] || day);
         add(day, {
           id: `planned-${project.id}-${index}`, spanId: `planned-span-${project.id}`,
           spanStart: rangeStart, spanEnd: rangeEnd,
