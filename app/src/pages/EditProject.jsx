@@ -342,6 +342,11 @@ function EditProject({ selectedProject, setPage }) {
       return;
     }
 
+    if (form.planned_start_date && form.planned_end_date && form.planned_end_date < form.planned_start_date) {
+      notifications.show({ title: "Invalid Schedule Range", message: "The through date must be on or after the planned start.", color: "red" });
+      return;
+    }
+
     if (form.is_quick_turnaround && !form.quick_turnaround_required_by) {
       notifications.show({
         title: "Missing Required Completion Time",
@@ -381,6 +386,8 @@ function EditProject({ selectedProject, setPage }) {
       due_date: form.due_date || null,
 
       planned_start_date: form.planned_start_date || null,
+
+      planned_end_date: form.planned_end_date || null,
 
       planned_duration_days: form.planned_duration_days
         ? Number(form.planned_duration_days)
@@ -696,18 +703,18 @@ function EditProject({ selectedProject, setPage }) {
               />
               <TextInput
                 type="date"
-                label="Planned Shop Start"
-                description="Controls the capacity calendar"
+                label="Planned Start"
+                description="First day on the calendar"
                 value={form.planned_start_date || ""}
                 onChange={(event) => updateField("planned_start_date", event.currentTarget.value)}
               />
-              <NumberInput
-                label="Estimated Workdays"
-                description="Days this project occupies"
-                min={1}
-                max={365}
-                value={form.planned_duration_days || ""}
-                onChange={(value) => updateField("planned_duration_days", value)}
+              <TextInput
+                type="date"
+                label="Through Date"
+                description="Last day on the calendar"
+                min={form.planned_start_date || undefined}
+                value={form.planned_end_date || ""}
+                onChange={(event) => updateField("planned_end_date", event.currentTarget.value)}
               />
             </SimpleGrid>
           </Stack>
