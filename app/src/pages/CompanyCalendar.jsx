@@ -1042,7 +1042,7 @@ function CompanyCalendar({ authenticatedProfile, openProject }) {
           supabase
             .from("projects")
             .select(
-              "id,project_number,project_name,project_type,status,is_active,work_location,job_address,city,state,planned_start_date,target_completion_date,site_visit_start,site_visit_end,site_visit_status,test_fit_start,test_fit_end,test_fit_status,install_start,install_end,install_status"
+              "id,project_number,project_name,project_type,status,is_active,work_location,job_address,city,state,planned_start_date,planned_end_date,target_completion_date,site_visit_start,site_visit_end,site_visit_status,test_fit_start,test_fit_end,test_fit_status,install_start,install_end,install_status"
             )
             .eq("is_active", true)
             .order("project_name", { ascending: true }),
@@ -1068,7 +1068,7 @@ function CompanyCalendar({ authenticatedProfile, openProject }) {
           ["Site Visit", project.site_visit_start, project.site_visit_end, project.site_visit_status],
           ["Test Fit", project.test_fit_start, project.test_fit_end, project.test_fit_status],
           ["Installation", project.install_start, project.install_end, project.install_status],
-          ["General Work", project.planned_start_date, project.target_completion_date, project.status],
+          ["General Work", project.planned_start_date, project.planned_end_date || project.target_completion_date, project.status],
         ];
         for (const [milestone, startValue, endValue, milestoneStatus] of milestones) {
           if (["completed", "closed", "archived", "cancelled"].includes(String(milestoneStatus || "").toLowerCase())) continue;
@@ -1106,7 +1106,7 @@ function CompanyCalendar({ authenticatedProfile, openProject }) {
           "Site Visit": [project.site_visit_start, project.site_visit_end],
           "Test Fit": [project.test_fit_start, project.test_fit_end],
           Installation: [project.install_start, project.install_end],
-          "General Work": [project.planned_start_date, project.target_completion_date],
+          "General Work": [project.planned_start_date, project.planned_end_date || project.target_completion_date],
         }[milestone];
         return schedule?.[0]
           ? {
@@ -1412,7 +1412,7 @@ function CompanyCalendar({ authenticatedProfile, openProject }) {
         } else {
           Object.assign(projectPatch, {
             planned_start_date: start.toISOString().slice(0, 10),
-            target_completion_date: end.toISOString().slice(0, 10),
+            planned_end_date: end.toISOString().slice(0, 10),
           });
         }
         const { error: projectError } = await supabase
