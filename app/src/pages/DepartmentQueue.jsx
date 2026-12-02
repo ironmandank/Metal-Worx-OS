@@ -959,6 +959,7 @@ function DepartmentQueue({
         : "",
       designDraft.description.trim(),
     ].filter(Boolean).join("\n");
+    const designUpdatedAt = new Date().toISOString();
 
     setSavingAction(true);
     try {
@@ -976,6 +977,14 @@ function DepartmentQueue({
         }).eq("production_job_id", editDesignTarget.production_job_id).eq("status", "Open"),
       ];
 
+      if (detail?.order?.id && detail.items?.length === 1 && detail.items[0].id) {
+        updates.push(
+          supabase.from("customer_order_items").update({ description: designDraft.description.trim() || null })
+            .eq("id", detail.items[0].id)
+            .eq("order_id", detail.order.id)
+        );
+      }
+
       if (detail?.order?.id) {
         updates.push(
           supabase.from("customer_orders").update({
@@ -983,6 +992,9 @@ function DepartmentQueue({
             artwork_customer_phone: designDraft.phone.trim() || null,
             artwork_customer_email: designDraft.email.trim() || null,
             design_notes: designNotes,
+            design_updated_at: designUpdatedAt,
+            design_updated_by: activeUser || null,
+            updated_at: designUpdatedAt,
             design_fee_required: designDraft.feeRequired,
             design_fee_paid: designDraft.feeRequired && designDraft.feePaid,
             design_fee_status: !designDraft.feeRequired
@@ -1891,8 +1903,8 @@ function DepartmentQueue({
     ].filter(Boolean))].join("\n");
     const plaqueWriteupText = [...new Set(itemNoteDetails.map((notes) => notes.plaqueWriteup).filter(Boolean))].join("\n");
     const projectDescription = [
-      ...items.map((item) => item.description).filter(Boolean),
       designWork.description,
+      ...items.map((item) => item.description).filter(Boolean),
     ].map((value) => String(value || "").trim()).filter(Boolean)[0] || "";
     const projectNoteLines = [
       ...(specialInstructionLine >= 0 ? orderNoteLines.slice(0, specialInstructionLine) : orderNoteLines),
@@ -1944,7 +1956,7 @@ function DepartmentQueue({
           </Group>
 
           <Title order={4} style={{ lineHeight: 1.2, overflowWrap: "anywhere" }}>
-            {customerName} — {project?.project_name || productNames}
+            {customerName} — {order?.title || project?.project_name || productNames}
           </Title>
 
           {(projectDescription || specialInstructionText || uniqueProjectNotes.length > 0) && (
@@ -1954,6 +1966,7 @@ function DepartmentQueue({
                   <div>
                     <Text size="sm" fw={800}>Project Description</Text>
                     <Text size="sm" mt={4} style={{ whiteSpace: "pre-wrap" }}>{projectDescription}</Text>
+                    {order?.design_updated_at && <Text size="xs" c="dimmed" mt={5}>Design details last updated {new Date(order.design_updated_at).toLocaleString()}{order.design_updated_by ? ` by ${order.design_updated_by}` : ""}</Text>}
                   </div>
                 )}
                 {specialInstructionText && (
@@ -2870,6 +2883,9 @@ function DepartmentQueue({
           <Alert color="blue" icon={<IconInfoCircle size={18} />}>
             Update the artwork request here. These details appear on the Design Queue card and inside the production job.
           </Alert>
+          {editDesignTarget && jobDetails[editDesignTarget.production_job_id]?.order?.design_updated_at && (
+            <Text size="xs" c="dimmed">Last saved {new Date(jobDetails[editDesignTarget.production_job_id].order.design_updated_at).toLocaleString()}{jobDetails[editDesignTarget.production_job_id].order.design_updated_by ? ` by ${jobDetails[editDesignTarget.production_job_id].order.design_updated_by}` : ""}</Text>
+          )}
           <TextInput
             label="Customer / Order Name"
             description="Changing this corrects only this job. Other orders keep their current customer name."
