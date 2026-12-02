@@ -873,10 +873,11 @@ function FieldSchedule({ setPage, setSelectedProject }) {
                   if (entry.isMultiDayRange) spansById.set(entry.spanId, entry);
                 });
               });
-              const laneEnds = [];
-              const rangeBars = [...spansById.values()]
+              const scheduledSpans = [...spansById.values()]
                 .filter((entry) => entry.spanStart <= lastKey && entry.spanEnd >= firstKey)
-                .map((entry) => {
+                .sort((left, right) => left.spanStart.localeCompare(right.spanStart));
+              const laneEnds = [];
+              const rangeBars = scheduledSpans.map((entry) => {
                   let startIndex = weekDays.findIndex((weekDay) => dateKey(weekDay) >= entry.spanStart);
                   if (startIndex < 0) startIndex = 0;
                   let endIndex = -1;
@@ -892,8 +893,7 @@ function FieldSchedule({ setPage, setSelectedProject }) {
                     laneEnds[lane] = endIndex;
                   }
                   return { entry, startIndex, endIndex, lane };
-                })
-                .sort((left, right) => left.startIndex - right.startIndex);
+                });
               const laneCount = rangeBars.reduce((max, bar) => Math.max(max, bar.lane + 1), 0);
 
               return (
