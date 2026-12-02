@@ -520,6 +520,20 @@ function DepartmentQueue({
       );
       targetWorkOrderId = moveResult?.work_order_id || workOrder.id;
     }
+    if (stageChanged && draft.stage === "Laser" && order?.id && order.design_status === "Awaiting Customer Approval") {
+      const approvalNote = `Customer approval confirmed during Laser handoff by ${activeUser || "Administrator"} on ${new Date().toLocaleString()}.`;
+      const { error: approvalError } = await supabase
+        .from("customer_orders")
+        .update({
+          status: "In Laser",
+          design_status: "Customer Approved",
+          design_notes: [order.design_notes, approvalNote].filter(Boolean).join("\n"),
+          updated_at: new Date().toISOString(),
+        })
+        .eq("id", order.id);
+      if (approvalError) throw approvalError;
+    }
+
     if (shouldSetStatus) {
       await setArtworkWorkflowStatus(
         targetWorkOrderId,
@@ -1344,7 +1358,8 @@ function DepartmentQueue({
     const detail = jobDetails[workOrder.production_job_id];
     if (!detail?.order?.id) return;
     try {
-      const result = await completeProductionStep(
+      const alreadyAtLaser = stationFor(workOrder) === "Laser";
+      const result = alreadyAtLaser ? null : await completeProductionStep(
         workOrder.id,
         activeUser,
         "Customer approval confirmed and design released to the next station."
@@ -1362,6 +1377,7 @@ function DepartmentQueue({
       const { error } = await supabase
         .from("customer_orders")
         .update({
+          ...(alreadyAtLaser ? { status: "In Laser" } : {}),
           design_status: "Customer Approved",
           design_notes: [detail.order.design_notes, note].filter(Boolean).join("\n"),
         })
@@ -2280,7 +2296,7 @@ function DepartmentQueue({
               Open Job
             </Button>
 
-            {isDesignStation(workOrder) && order?.design_status === "Awaiting Customer Approval" ? (
+            {(isDesignStation(workOrder) || stationFor(workOrder) === "Laser") && order?.design_status === "Awaiting Customer Approval" ? (
               isAdministrator ? (
                 <>
                   <Button color="orange" variant="light" onClick={() => returnDesignForChanges(workOrder)}>Changes Requested</Button>
