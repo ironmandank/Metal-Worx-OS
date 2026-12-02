@@ -96,6 +96,27 @@ function isFinanciallyCleared(project) {
     (!project.down_payment_required || ["Received", "Paid", "Not Required"].includes(project.down_payment_status));
 }
 
+function getPlannedCalendarDays(project) {
+  if (!project?.planned_start_date) return [];
+
+  const start = String(project.planned_start_date).slice(0, 10);
+  const through = String(project.planned_end_date || "").slice(0, 10);
+  if (through && through >= start) {
+    const days = [];
+    for (let index = 0; index < 730; index += 1) {
+      const day = addDays(start, index);
+      days.push(day);
+      if (dateKey(day) >= through) break;
+    }
+    return days;
+  }
+
+  const duration = Math.max(Number(project.planned_duration_days || 1), 1);
+  return Array.from({ length: Math.min(duration, 730) }, (_, index) =>
+    addDays(start, index)
+  );
+}
+
 function getCustomerName(customer) {
   if (!customer) return "";
 
@@ -437,18 +458,17 @@ function FieldSchedule({ setPage, setSelectedProject }) {
     projects.forEach((project) => {
       if (!project.planned_start_date) return;
       const cleared = isFinanciallyCleared(project);
-      const duration = Math.max(Number(project.planned_duration_days || 1), 1);
-      for (let index = 0; index < duration; index += 1) {
+      getPlannedCalendarDays(project).forEach((day, index) => {
         const stage = project.status || "Planned Project";
         const customerName = getProjectPerson(project, customers[project.customer_id]);
-        add(addDays(project.planned_start_date, index), {
+        add(day, {
           id: `planned-${project.id}-${index}`, type: stage, stage,
           customerName,
           streetAddress: project.job_address || getLocation(project),
           label: `${customerName} — ${stage}`,
           owner: getOwner(project), location: getLocation(project), project, kind: cleared ? "project" : "tentative",
         });
-      }
+      });
     });
     return result;
   }, [customers, entries, prequoteVisits, projects]);
