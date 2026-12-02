@@ -158,6 +158,20 @@ function getOwner(project) {
   return project.assigned_to || project.intake_owner || "Not assigned";
 }
 
+function getWorkDescription(project) {
+  return (
+    project.scope_of_work ||
+    project.project_description ||
+    project.work_description ||
+    project.description ||
+    project.project_type ||
+    project.project_category ||
+    project.notes ||
+    project.project_name ||
+    ""
+  ).trim();
+}
+
 function parseDate(value) {
   if (!value) return null;
 
@@ -889,7 +903,7 @@ function FieldSchedule({ setPage, setSelectedProject }) {
           {selectedDay && (calendarEntriesByDay[dateKey(selectedDay)] || []).length ? (calendarEntriesByDay[dateKey(selectedDay)] || []).map((entry) => (
             <Paper key={entry.id} withBorder radius="md" p="md">
               <Group justify="space-between" align="flex-start">
-                <div><Group gap="xs"><Text fw={900}>{entry.customerName || entry.label}</Text><Badge color={entry.kind === "install" ? "green" : entry.kind === "test" ? "orange" : entry.kind === "assembly" ? "teal" : entry.kind === "other" ? "grape" : entry.kind === "project" ? "violet" : entry.kind === "tentative" ? "yellow" : "blue"}>{entry.stage || entry.type}</Badge>{entry.kind === "tentative" && <Badge color="yellow">Tentative Hold</Badge>}</Group>{entry.eventTitle && <Text size="sm" fw={700}>{entry.eventTitle}</Text>}<Text size="sm">{entry.streetAddress || entry.location}</Text><Text size="xs" c="dimmed">Assigned to: {entry.owner}</Text></div>
+                <div><Group gap="xs"><Text fw={900}>{entry.customerName || entry.label}</Text><Badge color={entry.kind === "install" ? "green" : entry.kind === "test" ? "orange" : entry.kind === "assembly" ? "teal" : entry.kind === "other" ? "grape" : entry.kind === "project" ? "violet" : entry.kind === "tentative" ? "yellow" : "blue"}>{entry.stage || entry.type}</Badge>{entry.kind === "tentative" && <Badge color="yellow">Tentative Hold</Badge>}</Group>{entry.eventTitle && <Text size="sm" fw={700}>{entry.eventTitle}</Text>}<Text size="sm">{entry.streetAddress || entry.location}</Text>{entry.project && getWorkDescription(entry.project) && <Box><Text size="xs" c="dimmed" fw={800} tt="uppercase">Work details</Text><Text size="sm" mt={2} lineClamp={3} style={{ whiteSpace: "pre-line" }}>{getWorkDescription(entry.project)}</Text></Box>}<Text size="xs" c="dimmed">Assigned to: {entry.owner}</Text></div>
                 {entry.project && <Button size="xs" variant="light" onClick={() => openProject(entry.project)}>Open Project</Button>}
               </Group>
             </Paper>
