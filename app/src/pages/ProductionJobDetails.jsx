@@ -210,6 +210,14 @@ function ProductionJobDetails({ selectedProductionJob, setPage, returnPage = "pr
         }).eq("id", job.id),
       ];
 
+      if (order?.id && orderItems.length === 1 && orderItems[0].id && jobEditDraft.title.trim() !== String(order.title || "").trim()) {
+        updates.push(
+          supabase.from("customer_order_items").update({ item_name: jobEditDraft.title.trim() || null })
+            .eq("id", orderItems[0].id)
+            .eq("order_id", order.id)
+        );
+      }
+
       if (order?.id) {
         updates.push(
           supabase.from("customer_orders").update({
@@ -264,12 +272,22 @@ function ProductionJobDetails({ selectedProductionJob, setPage, returnPage = "pr
       ]
         .filter(Boolean)
         .join("\n");
-      const { error } = await supabase
-        .from("customer_orders")
-        .update({ design_notes: designNotes })
-        .eq("id", order.id);
-
-      if (error) throw error;
+      const designUpdatedAt = new Date().toISOString();
+      const updates = [
+        supabase.from("customer_orders")
+          .update({ design_notes: designNotes, design_updated_at: designUpdatedAt, design_updated_by: activeUser || null, updated_at: designUpdatedAt })
+          .eq("id", order.id),
+      ];
+      if (orderItems.length === 1 && orderItems[0].id) {
+        updates.push(
+          supabase.from("customer_order_items").update({ description: designDraft.description.trim() || null })
+            .eq("id", orderItems[0].id)
+            .eq("order_id", order.id)
+        );
+      }
+      const results = await Promise.all(updates);
+      const failed = results.find((result) => result.error);
+      if (failed?.error) throw failed.error;
       await loadJobFolder();
       setDesignModalOpen(false);
       notifications.show({
@@ -1137,6 +1155,7 @@ function ProductionJobDetails({ selectedProductionJob, setPage, returnPage = "pr
                     <Text mt={3} style={{ whiteSpace: "pre-wrap" }}>
                       {designInstructions.description || "No placement or design instructions entered."}
                     </Text>
+                    {order?.design_updated_at && <Text size="xs" c="dimmed" mt={5}>Design details last updated {new Date(order.design_updated_at).toLocaleString()}{order.design_updated_by ? ` by ${order.design_updated_by}` : ""}</Text>}
                   </div>
                 </Stack>
               </Card>
