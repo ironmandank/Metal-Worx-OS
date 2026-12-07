@@ -57,7 +57,7 @@ import {
   startProductionStep,
 } from "../lib/productionWorkflow";
 import { selectCurrentArtworkWorkOrder } from "../lib/artworkRoute";
-import { uploadOrderImages } from "../services/orderImageService";
+import { deleteOrderImage, uploadOrderImages } from "../services/orderImageService";
 import { notifyTeam } from "../services/teamNotificationService";
 import { useProjectMoneyPrivacy } from "../components/ProjectMoneyPrivacy";
 import { getDesignComplexity } from "../lib/designPriority";
@@ -210,7 +210,7 @@ function parseArtworkItemNotes(value) {
   };
 }
 
-function DesignImageGallery({ images, imageHeight = 100, emptyMessage = "No artwork or reference images have been added." }) {
+function DesignImageGallery({ images, imageHeight = 100, emptyMessage = "No artwork or reference images have been added.", onDelete, deletingImageId }) {
   if (!images?.length) {
     return <Text size="sm" c="dimmed">{emptyMessage}</Text>;
   }
@@ -259,6 +259,19 @@ function DesignImageGallery({ images, imageHeight = 100, emptyMessage = "No artw
               >
                 Download
               </Button>
+              {onDelete && image.id && (
+                <Button
+                  size="compact-xs"
+                  variant="light"
+                  color="red"
+                  leftSection={<IconTrash size={13} />}
+                  loading={deletingImageId === image.id}
+                  disabled={Boolean(deletingImageId && deletingImageId !== image.id)}
+                  onClick={() => onDelete(image)}
+                >
+                  Delete
+                </Button>
+              )}
             </Group>
           </Card>
         );
@@ -332,6 +345,7 @@ function DepartmentQueue({
   const [additionalDesignPhotos, setAdditionalDesignPhotos] = useState([]);
   const [additionalDesignFiles, setAdditionalDesignFiles] = useState([]);
   const [finishedProductPhotos, setFinishedProductPhotos] = useState([]);
+  const [deletingImageId, setDeletingImageId] = useState(null);
   const [uploadingFinishedWorkOrderId, setUploadingFinishedWorkOrderId] = useState(null);
   const [designDraft, setDesignDraft] = useState({
     customerName: "",
@@ -881,6 +895,31 @@ function DepartmentQueue({
     setAdditionalDesignFiles([]);
     setFinishedProductPhotos([]);
     setEditDesignTarget(workOrder);
+  }
+
+  async function removeOrderImage(image) {
+    if (!image?.id || deletingImageId) return;
+    const label = referenceImageLabel(image, 0);
+    if (!window.confirm(`Delete “${label}” from this job? This permanently removes the image.`)) return;
+
+    setDeletingImageId(image.id);
+    try {
+      await deleteOrderImage(image);
+      notifications.show({
+        title: "Image Deleted",
+        message: `${label} was removed from this job.`,
+        color: "green",
+      });
+      await loadQueue();
+    } catch (error) {
+      notifications.show({
+        title: "Image Could Not Be Deleted",
+        message: error?.message || "Please try again.",
+        color: "red",
+      });
+    } finally {
+      setDeletingImageId(null);
+    }
   }
 
   async function uploadDesignPhotos(files, imageType) {
@@ -2168,6 +2207,8 @@ function DepartmentQueue({
               images={images}
               imageHeight={120}
               emptyMessage="No artwork or reference images are attached yet. Use Edit File / Design Info to add them."
+              onDelete={isAdministrator ? removeOrderImage : undefined}
+              deletingImageId={deletingImageId}
             />
           </div>
 
@@ -3037,6 +3078,8 @@ function DepartmentQueue({
                   images={(jobDetails[editDesignTarget?.production_job_id]?.images || []).filter((image) => !isFinishedProductImage(image))}
                   imageHeight={120}
                   emptyMessage="No starting or reference photos have been added."
+                  onDelete={isAdministrator ? removeOrderImage : undefined}
+                  deletingImageId={deletingImageId}
                 />
               </div>
               <div>
@@ -3048,6 +3091,8 @@ function DepartmentQueue({
                   images={(jobDetails[editDesignTarget?.production_job_id]?.images || []).filter(isFinishedProductImage)}
                   imageHeight={120}
                   emptyMessage="No finished-product photos have been added yet."
+                  onDelete={isAdministrator ? removeOrderImage : undefined}
+                  deletingImageId={deletingImageId}
                 />
               </div>
             </Stack>
