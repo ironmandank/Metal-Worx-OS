@@ -277,7 +277,7 @@ function ProductionJobDetails({ selectedProductionJob, setPage, returnPage = "pr
       const designUpdatedAt = new Date().toISOString();
       const updates = [
         supabase.from("customer_orders")
-          .update({ design_notes: designNotes, design_updated_at: designUpdatedAt, design_updated_by: activeUser || null, updated_at: designUpdatedAt })
+          .update({ design_notes: designNotes, design_updated_at: designUpdatedAt, updated_at: designUpdatedAt })
           .eq("id", order.id),
       ];
       if (orderItems.length === 1 && orderItems[0].id) {
