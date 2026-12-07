@@ -35,3 +35,34 @@ export async function uploadOrderImages(orderId, files, imageType = "Reference I
     if (imageError) throw imageError;
   }
 }
+
+
+export async function deleteOrderImage(image) {
+  if (!image?.id) throw new Error("The selected image could not be identified.");
+
+  const imageUrl = String(image.image_url || "");
+  const marker = "/storage/v1/object/public/order-reference-images/";
+  let storagePath = "";
+  try {
+    const parsedUrl = new URL(imageUrl);
+    const markerIndex = parsedUrl.pathname.indexOf(marker);
+    if (markerIndex >= 0) {
+      storagePath = decodeURIComponent(parsedUrl.pathname.slice(markerIndex + marker.length));
+    }
+  } catch {
+    // Older external image URLs may not map to this storage bucket.
+  }
+
+  if (storagePath) {
+    const { error: storageError } = await supabase.storage
+      .from("order-reference-images")
+      .remove([storagePath]);
+    if (storageError) throw storageError;
+  }
+
+  const { error } = await supabase
+    .from("customer_order_reference_images")
+    .delete()
+    .eq("id", image.id);
+  if (error) throw error;
+}
