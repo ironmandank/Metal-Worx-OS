@@ -39,6 +39,7 @@ import {
   IconPhone,
   IconRefresh,
   IconRoute,
+  IconTrash,
   IconUpload,
   IconUser,
 } from "@tabler/icons-react";
@@ -47,7 +48,7 @@ import { notifications } from "@mantine/notifications";
 import { supabase } from "../lib/supabase";
 import MWPageHeader from "../components/ui/MWPageHeader";
 import MWSection from "../components/ui/MWSection";
-import { uploadOrderImages } from "../services/orderImageService";
+import { deleteOrderImage, uploadOrderImages } from "../services/orderImageService";
 
 const DESIGN_WORK_OPTIONS = [
   "New Design Required",
@@ -109,6 +110,7 @@ function ProductionJobDetails({ selectedProductionJob, setPage, returnPage = "pr
   const [loading, setLoading] = useState(true);
   const [uploadingFiles, setUploadingFiles] = useState(false);
   const [uploadingFinishedPhotos, setUploadingFinishedPhotos] = useState(false);
+  const [deletingImageId, setDeletingImageId] = useState(null);
   const [designModalOpen, setDesignModalOpen] = useState(false);
   const [jobEditModalOpen, setJobEditModalOpen] = useState(false);
   const [savingJobInformation, setSavingJobInformation] = useState(false);
@@ -341,6 +343,31 @@ function ProductionJobDetails({ selectedProductionJob, setPage, returnPage = "pr
     } finally {
       if (isFinished) setUploadingFinishedPhotos(false);
       else setUploadingFiles(false);
+    }
+  }
+
+  async function removeOrderImage(image) {
+    const fileName = image.caption || image.image_type || "this file";
+    if (!window.confirm(`Delete "${fileName}" from this customer order and its production job?`)) return;
+
+    setDeletingImageId(image.id);
+    try {
+      await deleteOrderImage(image);
+      await loadJobFolder();
+      notifications.show({
+        title: "Image Deleted",
+        message: `"${fileName}" was removed from the order.`,
+        color: "green",
+      });
+    } catch (error) {
+      console.error("Order image delete error:", error);
+      notifications.show({
+        title: "Image Could Not Be Deleted",
+        message: error?.message || "The selected image could not be deleted.",
+        color: "red",
+      });
+    } finally {
+      setDeletingImageId(null);
     }
   }
 
@@ -1310,6 +1337,7 @@ function ProductionJobDetails({ selectedProductionJob, setPage, returnPage = "pr
                     <Group gap={4} wrap="nowrap">
                       <Button component="a" href={image.image_url} target="_blank" rel="noreferrer" variant="subtle" color="gray" px="xs" aria-label="Open file"><IconExternalLink size={18} /></Button>
                       <Button variant="subtle" color="gray" px="xs" aria-label="Download file" onClick={() => downloadOrderImage(image)}><IconDownload size={18} /></Button>
+                      <Button variant="subtle" color="red" px="xs" aria-label={`Delete ${image.caption || "file"}`} title="Delete this image or file" loading={deletingImageId === image.id} disabled={Boolean(deletingImageId)} onClick={() => removeOrderImage(image)}><IconTrash size={18} /></Button>
                     </Group>
                   </Group>
                 </Card>
