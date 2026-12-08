@@ -100,7 +100,6 @@ const NewProject = page("NewProject");
 const NewOutsideJob = page("NewOutsideJob");
 const ProjectDetails = page("ProjectDetails");
 const EditProject = page("EditProject");
-const FieldSchedule = page("FieldSchedule");
 const QuoteBuilder = page("QuoteBuilder");
 const QuotePreview = page("QuotePreview");
 const QuoteCenter = page("QuoteCenter");
@@ -810,7 +809,7 @@ function App() {
           setSelectedQuote={setSelectedQuote}
           activeUser={activeUser}
           accessLevel={authenticatedProfile?.access_level}
-          initialWorkspaceView={page === "projectBilling" ? "billing" : "list"}
+          initialWorkspaceView={page === "projectBilling" ? "billing" : "board"}
         />
       );
     }
@@ -844,9 +843,13 @@ function App() {
 
     if (page === "fieldSchedule") {
       return (
-        <FieldSchedule
+        <Projects
           setPage={setPage}
           setSelectedProject={setSelectedProject}
+          setSelectedQuote={setSelectedQuote}
+          activeUser={activeUser}
+          accessLevel={authenticatedProfile?.access_level}
+          initialWorkspaceView="calendar"
         />
       );
     }
