@@ -754,31 +754,31 @@ function ProductionJobDetails({ selectedProductionJob, setPage, returnPage = "pr
             <TextInput
               label="Customer / Order Name"
               value={jobEditDraft.customerName}
-              onChange={(event) => updateJobEditDraft("customerName", event.currentTarget.value)}
+              onChange={(event) => updateJobEditDraft("customerName", (event?.currentTarget?.value ?? event?.target?.value ?? ""))}
               required
             />
             <TextInput
               label="Job Title"
               value={jobEditDraft.title}
-              onChange={(event) => updateJobEditDraft("title", event.currentTarget.value)}
+              onChange={(event) => updateJobEditDraft("title", (event?.currentTarget?.value ?? event?.target?.value ?? ""))}
             />
             <TextInput
               label="Phone"
               value={jobEditDraft.phone}
-              onChange={(event) => updateJobEditDraft("phone", event.currentTarget.value)}
+              onChange={(event) => updateJobEditDraft("phone", (event?.currentTarget?.value ?? event?.target?.value ?? ""))}
             />
             <TextInput
               label="Email"
               type="email"
               value={jobEditDraft.email}
-              onChange={(event) => updateJobEditDraft("email", event.currentTarget.value)}
+              onChange={(event) => updateJobEditDraft("email", (event?.currentTarget?.value ?? event?.target?.value ?? ""))}
             />
             <TextInput
               label="Due Date"
               description="Default: 12 business days after the job reaches Laser. Change the date here when needed."
               type="date"
               value={jobEditDraft.dueDate}
-              onChange={(event) => updateJobEditDraft("dueDate", event.currentTarget.value)}
+              onChange={(event) => updateJobEditDraft("dueDate", (event?.currentTarget?.value ?? event?.target?.value ?? ""))}
             />
           </SimpleGrid>
           <Textarea
@@ -786,7 +786,7 @@ function ProductionJobDetails({ selectedProductionJob, setPage, returnPage = "pr
             minRows={4}
             autosize
             value={jobEditDraft.notes}
-            onChange={(event) => updateJobEditDraft("notes", event.currentTarget.value)}
+            onChange={(event) => updateJobEditDraft("notes", (event?.currentTarget?.value ?? event?.target?.value ?? ""))}
           />
           <Group justify="flex-end">
             <Button variant="default" onClick={() => setJobEditModalOpen(false)}>Cancel</Button>
@@ -807,7 +807,7 @@ function ProductionJobDetails({ selectedProductionJob, setPage, returnPage = "pr
             label="Product / Item Name"
             description="This name applies to this order line only."
             value={itemEditDraft.itemName}
-            onChange={(event) => setItemEditDraft((current) => ({ ...current, itemName: event.currentTarget.value }))}
+            onChange={(event) => setItemEditDraft((current) => ({ ...current, itemName: (event?.currentTarget?.value ?? event?.target?.value ?? "") }))}
           />
           <Textarea
             label="Customer Description"
@@ -815,7 +815,7 @@ function ProductionJobDetails({ selectedProductionJob, setPage, returnPage = "pr
             minRows={3}
             autosize
             value={itemEditDraft.description}
-            onChange={(event) => setItemEditDraft((current) => ({ ...current, description: event.currentTarget.value }))}
+            onChange={(event) => setItemEditDraft((current) => ({ ...current, description: (event?.currentTarget?.value ?? event?.target?.value ?? "") }))}
           />
           <Textarea
             label="Item Design / Production Notes"
@@ -823,7 +823,7 @@ function ProductionJobDetails({ selectedProductionJob, setPage, returnPage = "pr
             minRows={4}
             autosize
             value={itemEditDraft.notes}
-            onChange={(event) => setItemEditDraft((current) => ({ ...current, notes: event.currentTarget.value }))}
+            onChange={(event) => setItemEditDraft((current) => ({ ...current, notes: (event?.currentTarget?.value ?? event?.target?.value ?? "") }))}
           />
           <Group justify="flex-end">
             <Button variant="default" onClick={() => setItemEditOpen(false)} disabled={itemEditSaving}>Cancel</Button>
@@ -859,7 +859,7 @@ function ProductionJobDetails({ selectedProductionJob, setPage, returnPage = "pr
             placeholder="Example: Robert_AirForce_Logo.cdr"
             value={designDraft.fileName}
             onChange={(event) =>
-              updateDesignDraft("fileName", event.currentTarget.value)
+              updateDesignDraft("fileName", (event?.currentTarget?.value ?? event?.target?.value ?? ""))
             }
           />
           <Textarea
@@ -870,7 +870,7 @@ function ProductionJobDetails({ selectedProductionJob, setPage, returnPage = "pr
             autosize
             value={designDraft.description}
             onChange={(event) =>
-              updateDesignDraft("description", event.currentTarget.value)
+              updateDesignDraft("description", (event?.currentTarget?.value ?? event?.target?.value ?? ""))
             }
           />
           <Group justify="flex-end">
