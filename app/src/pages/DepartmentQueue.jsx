@@ -2912,7 +2912,7 @@ function DepartmentQueue({
             placeholder="Example: duplicate entry, customer cancelled, or entered by mistake"
             minRows={3}
             value={deleteReason}
-            onChange={(event) => setDeleteReason(event.currentTarget.value)}
+            onChange={(event) => setDeleteReason((event?.currentTarget?.value ?? event?.target?.value ?? ""))}
             required
             autoFocus
           />
@@ -2950,7 +2950,7 @@ function DepartmentQueue({
             required
             value={designDraft.customerName}
             onChange={(event) => {
-              const value = event.currentTarget.value;
+              const value = (event?.currentTarget?.value ?? event?.target?.value ?? "");
               setDesignDraft((current) => ({ ...current, customerName: value }));
             }}
           />
@@ -2977,7 +2977,7 @@ function DepartmentQueue({
             description="Enter the exact CorelDRAW, SVG, DXF, PDF, or customer file name."
             value={designDraft.fileName}
             onChange={(event) => {
-              const value = event.currentTarget.value;
+              const value = (event?.currentTarget?.value ?? event?.target?.value ?? "");
               setDesignDraft((current) => ({ ...current, fileName: value }));
             }}
           />
@@ -2988,7 +2988,7 @@ function DepartmentQueue({
             autosize
             value={designDraft.description}
             onChange={(event) => {
-              const value = event.currentTarget.value;
+              const value = (event?.currentTarget?.value ?? event?.target?.value ?? "");
               setDesignDraft((current) => ({ ...current, description: value }));
             }}
           />
@@ -3026,7 +3026,7 @@ function DepartmentQueue({
               label="Customer Phone"
               value={designDraft.phone}
               onChange={(event) => {
-                const value = event.currentTarget.value;
+                const value = (event?.currentTarget?.value ?? event?.target?.value ?? "");
                 setDesignDraft((current) => ({ ...current, phone: value }));
               }}
             />
@@ -3035,7 +3035,7 @@ function DepartmentQueue({
               type="email"
               value={designDraft.email}
               onChange={(event) => {
-                const value = event.currentTarget.value;
+                const value = (event?.currentTarget?.value ?? event?.target?.value ?? "");
                 setDesignDraft((current) => ({ ...current, email: value }));
               }}
             />
@@ -3254,7 +3254,7 @@ function DepartmentQueue({
             placeholder="What was completed, checked, changed, or needs attention?"
             minRows={4}
             value={noteText}
-            onChange={(event) => setNoteText(event.currentTarget.value)}
+            onChange={(event) => setNoteText((event?.currentTarget?.value ?? event?.target?.value ?? ""))}
             autoFocus
           />
           <Group justify="flex-end">
@@ -3376,7 +3376,7 @@ function DepartmentQueue({
             placeholder="Explain why this work is not required or was completed outside the normal station flow."
             minRows={4}
             value={bypassReason}
-            onChange={(event) => setBypassReason(event.currentTarget.value)}
+            onChange={(event) => setBypassReason((event?.currentTarget?.value ?? event?.target?.value ?? ""))}
             autoFocus
           />
           <Group justify="flex-end">
