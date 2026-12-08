@@ -28,6 +28,7 @@ import { getApprovedProjectHandoff } from "../lib/outsideProjectWorkflow";
 import MWPageHeader from "../components/ui/MWPageHeader";
 import MWSection from "../components/ui/MWSection";
 import OutsideWorkspaceNav from "../components/OutsideWorkspaceNav";
+import RimPowderCoatQuote from "../components/RimPowderCoatQuote";
 
 const TEMPLATE_FIELDS = [
   "quote_title",
@@ -135,6 +136,7 @@ function QuoteCenter({
   setSelectedQuote,
   setSelectedProject,
   activeUser,
+  accessLevel = "",
 }) {
   const activeUserName =
     typeof activeUser === "string"
@@ -164,6 +166,7 @@ function QuoteCenter({
   const [approvingQuoteId, setApprovingQuoteId] = useState(null);
   const [bypassingInvoiceId, setBypassingInvoiceId] = useState(null);
   const [showSiteEstimate, setShowSiteEstimate] = useState(false);
+  const [showRimQuote, setShowRimQuote] = useState(false);
   const [requestPath, setRequestPath] = useState(null);
   const [siteEstimate, setSiteEstimate] = useState(loadSavedSiteEstimate);
   const [search, setSearch] = useState("");
@@ -1400,7 +1403,7 @@ function QuoteCenter({
             Choose whether Chad or another estimator needs to visit the site. If not, build the estimate here in the shop. Paste &amp; Organize and mileage remain optional tools inside this workflow.
           </Alert>
 
-          <SimpleGrid cols={{ base: 1, md: 2 }}>
+          <SimpleGrid cols={{ base: 1, md: 3 }}>
             <Card withBorder radius="lg" p="lg">
               <Text fw={900} size="lg">Site visit required</Text>
               <Text size="sm" c="dimmed" mb="md">Schedule the visit, open Google Maps, record mileage, measurements, photos, and notes, then move it to Quote Needed.</Text>
@@ -1413,6 +1416,11 @@ function QuoteCenter({
                 <Button color="red" variant={requestPath === "direct" ? "filled" : "light"} onClick={() => beginRequest("direct")}>Build Quote</Button>
                 <Button color="green" variant={requestPath === "paste" ? "filled" : "light"} onClick={() => beginRequest("paste")}>Paste &amp; Organize</Button>
               </Group>
+            </Card>
+            <Card withBorder radius="lg" p="lg">
+              <Text fw={900} size="lg">Rim powder coating</Text>
+              <Text size="sm" c="dimmed" mb="md">Quote sandblasting and powder coating by rim size, condition, finish, and quantity. Attach customer photos and create a tracked draft quote.</Text>
+              <Button fullWidth color="orange" variant="light" onClick={() => setShowRimQuote(true)}>Build Rim Quote</Button>
             </Card>
           </SimpleGrid>
         </Stack>
@@ -1990,6 +1998,15 @@ function QuoteCenter({
         </Stack>
       </MWSection>
 
+      <RimPowderCoatQuote
+        opened={showRimQuote}
+        onClose={() => setShowRimQuote(false)}
+        activeUserName={activeUserName}
+        accessLevel={accessLevel}
+        setSelectedQuote={setSelectedQuote}
+        setSelectedProject={setSelectedProject}
+        setPage={setPage}
+      />
     </>
   );
 }
