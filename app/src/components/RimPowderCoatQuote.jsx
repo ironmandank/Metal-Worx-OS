@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import {
   Alert,
   Badge,
@@ -213,17 +213,13 @@ export default function RimPowderCoatQuote({
     const conditionAdder = Number(settings.adders[row.condition] || 0);
     const labor = Number(tier.laborMinutes || 0) * Number(settings.laborRate || 0) / 60;
     const materials = Number(tier.materialsCharge || 0);
-    const setupAllocation = wheelCount > 0 ? Number(settings.setupFee || 0) / wheelCount : 0;
-    return labor + materials + conditionAdder + finishAdder + setupAllocation;
+    return labor + materials + conditionAdder + finishAdder;
   }
 
-  const quoteSubtotal = useMemo(
-    () => form.rows.reduce(
-      (sum, row) => sum + rowPrice(row) * Number(row.quantity || 0),
-      0,
-    ),
-    [form.rows, settings, wheelCount],
-  );
+  const quoteSubtotal = form.rows.reduce(
+    (sum, row) => sum + rowPrice(row) * Number(row.quantity || 0),
+    0,
+  ) + Number(settings.setupFee || 0);
   const taxAmount = taxable ? quoteSubtotal * 0.07 : 0;
   const quoteTotal = quoteSubtotal + taxAmount;
   const pricesReady = form.rows.every((row) => {
