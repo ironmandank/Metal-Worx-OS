@@ -503,7 +503,7 @@ export default function RimPowderCoatQuote({
 
           <Group justify="space-between" wrap="wrap">
             {canEditSettings ? (
-              <Button variant="light" color="gray" leftSection={<IconSettings size={16} />} onClick={() => setSettingsOpen(true)}>
+              <Button variant="light" color="gray" leftSection={<IconSettings size={16} />} loading={settingsLoading} onClick={() => setSettingsOpen(true)}>
                 Pricing Setup
               </Button>
             ) : <Text size="xs" c="dimmed">Rim pricing is managed by an Administrator.</Text>}
