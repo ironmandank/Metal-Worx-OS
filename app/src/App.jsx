@@ -858,6 +858,7 @@ function App() {
           setSelectedQuote={setSelectedQuote}
           setSelectedProject={setSelectedProject}
           activeUser={activeUser}
+          accessLevel={authenticatedProfile?.access_level}
         />
       );
     }
