@@ -139,11 +139,6 @@ const NAV_GROUPS = [
         icon: IconClipboardList,
       },
       {
-        page: "companyCalendar",
-        label: "Company Events & Availability",
-        icon: IconCalendarEvent,
-      },
-      {
         page: "callbacks",
         label: "Notes & Follow-Ups",
         icon: IconPhone,
