@@ -226,7 +226,7 @@ function parseCalendarDate(value) {
     return Number.isNaN(value.getTime()) ? null : new Date(value);
   }
 
-  const dateOnly = /^(\\d{4})-(\\d{2})-(\\d{2})$/.exec(String(value));
+  const dateOnly = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(value));
   if (dateOnly) {
     const [, year, month, day] = dateOnly;
     return new Date(Number(year), Number(month) - 1, Number(day), 12, 0, 0, 0);
