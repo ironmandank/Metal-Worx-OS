@@ -847,6 +847,7 @@ function App() {
         <FieldSchedule
           setPage={setPage}
           setSelectedProject={setSelectedProject}
+          accessLevel={authenticatedProfile?.access_level}
         />
       );
     }
