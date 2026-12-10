@@ -3,6 +3,7 @@ import { DateInput } from "@mantine/dates";
 import { notifications } from "@mantine/notifications";
 import {
   Alert,
+  Autocomplete,
   Badge,
   Box,
   Button,
@@ -372,7 +373,7 @@ function FieldSchedule({ setPage, setSelectedProject, accessLevel }) {
   const [timeOffSaving, setTimeOffSaving] = useState(false);
   const [timeOffDraft, setTimeOffDraft] = useState({
     id: "",
-    employeeProfileId: "",
+    employeeName: "",
     category: "Vacation",
     startDate: null,
     endDate: null,
@@ -483,7 +484,7 @@ function FieldSchedule({ setPage, setSelectedProject, accessLevel }) {
     const categories = ["Appointment", "Vacation", "Day Off", "Sick Leave", "Personal", "Other"];
     setTimeOffDraft({
       id: event?.id || "",
-      employeeProfileId: event?.employee_profile_id || "",
+      employeeName: event?.employee_profile?.display_name || event?.title?.split(" — ")[0] || "",
       category: categories.includes(storedCategory) ? storedCategory : "Vacation",
       startDate: Number.isNaN(startDate.getTime()) ? new Date() : startDate,
       endDate: Number.isNaN(endDate.getTime()) ? new Date() : endDate,
@@ -494,8 +495,8 @@ function FieldSchedule({ setPage, setSelectedProject, accessLevel }) {
   }
 
   async function saveTimeOff() {
-    if (!timeOffDraft.employeeProfileId || !timeOffDraft.startDate || !timeOffDraft.endDate) {
-      notifications.show({ color: "red", title: "Employee and dates required", message: "Choose an employee and a start and end date." });
+    if (!timeOffDraft.employeeName.trim() || !timeOffDraft.startDate || !timeOffDraft.endDate) {
+      notifications.show({ color: "red", title: "Employee and dates required", message: "Enter an employee name and choose a start and end date." });
       return;
     }
     const start = new Date(timeOffDraft.startDate);
@@ -504,24 +505,21 @@ function FieldSchedule({ setPage, setSelectedProject, accessLevel }) {
       notifications.show({ color: "red", title: "Invalid date range", message: "The end date must be on or after the start date." });
       return;
     }
-    const employee = employees.find((item) => item.id === timeOffDraft.employeeProfileId);
-    if (!employee) {
-      notifications.show({ color: "red", title: "Employee unavailable", message: "Refresh the calendar and choose an active employee." });
-      return;
-    }
+    const employeeName = timeOffDraft.employeeName.trim();
+    const employee = employees.find((item) => item.display_name.trim().toLowerCase() === employeeName.toLowerCase());
 
     start.setHours(0, 0, 0, 0);
     end.setHours(23, 59, 59, 999);
     const requiresApproval = !isAdministrator;
     const payload = {
-      title: `${employee.display_name} — ${timeOffDraft.category}`,
+      title: `${employeeName} — ${timeOffDraft.category}`,
       event_type: timeOffDraft.category === "Appointment" ? "Employee Unavailable" : "Time Off",
       event_color: timeOffDraft.category === "Appointment" ? "#22b8cf" : "#f06595",
       start_at: start.toISOString(),
       end_at: end.toISOString(),
       all_day: true,
-      employee_profile_id: employee.id,
-      department: employee.department || null,
+      employee_profile_id: employee?.id || null,
+      department: employee?.department || null,
       notes: timeOffDraft.notes.trim() || null,
       requires_approval: requiresApproval,
       status: requiresApproval ? "Pending Approval" : "Scheduled",
@@ -1184,13 +1182,13 @@ function FieldSchedule({ setPage, setSelectedProject, accessLevel }) {
 
       <Modal opened={timeOffModalOpen} onClose={() => !timeOffSaving && setTimeOffModalOpen(false)} centered size="md" title={timeOffDraft.id ? "Edit Employee Calendar Entry" : "Add Employee Time Off / Appointment"}>
         <Stack gap="md">
-          <Select
+          <Autocomplete
             label="Employee"
-            searchable
-            data={employees.map((employee) => ({ value: employee.id, label: employee.display_name }))}
-            value={timeOffDraft.employeeProfileId || null}
-            onChange={(value) => setTimeOffDraft((current) => ({ ...current, employeeProfileId: value || "" }))}
-            placeholder="Select employee"
+            description="Start typing to use an existing employee or enter a name."
+            data={employees.map((employee) => employee.display_name)}
+            value={timeOffDraft.employeeName}
+            onChange={(value) => setTimeOffDraft((current) => ({ ...current, employeeName: value }))}
+            placeholder="Type employee name"
             required
           />
           <Select
