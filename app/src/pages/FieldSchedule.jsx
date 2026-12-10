@@ -1207,7 +1207,7 @@ function FieldSchedule({ setPage, setSelectedProject, accessLevel }) {
             placeholder="Optional details for the team"
             minRows={2}
             value={timeOffDraft.notes}
-            onChange={(event) => setTimeOffDraft((current) => ({ ...current, notes: event.currentTarget.value }))}
+            onChange={(event) => { const notes = event.currentTarget.value; setTimeOffDraft((current) => ({ ...current, notes })); }}
           />
           {!isAdministrator && <Alert color="yellow" title="Approval required">This request will appear on the calendar as pending approval.</Alert>}
           <Group justify="flex-end">
