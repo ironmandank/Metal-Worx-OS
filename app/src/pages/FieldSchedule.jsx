@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { DateInput } from "@mantine/dates";
+import { notifications } from "@mantine/notifications";
 import {
   Alert,
   Badge,
@@ -14,6 +16,7 @@ import {
   SimpleGrid,
   Stack,
   Text,
+  Textarea,
   TextInput,
   ThemeIcon,
   Title,
@@ -359,10 +362,23 @@ function buildScheduleEntries(projects, customers) {
   );
 }
 
-function FieldSchedule({ setPage, setSelectedProject }) {
+function FieldSchedule({ setPage, setSelectedProject, accessLevel }) {
   const [projects, setProjects] = useState([]);
   const [prequoteVisits, setPrequoteVisits] = useState([]);
   const [companyTimeOffEvents, setCompanyTimeOffEvents] = useState([]);
+  const [employees, setEmployees] = useState([]);
+  const [currentUserId, setCurrentUserId] = useState("");
+  const [timeOffModalOpen, setTimeOffModalOpen] = useState(false);
+  const [timeOffSaving, setTimeOffSaving] = useState(false);
+  const [timeOffDraft, setTimeOffDraft] = useState({
+    id: "",
+    employeeProfileId: "",
+    category: "Vacation",
+    startDate: null,
+    endDate: null,
+    notes: "",
+    createdBy: "",
+  });
   const [customers, setCustomers] = useState({});
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -383,13 +399,15 @@ function FieldSchedule({ setPage, setSelectedProject }) {
     setErrorMessage("");
 
     try {
+      const { data: authData } = await supabase.auth.getUser();
+      setCurrentUserId(authData?.user?.id || "");
       const monthDays = buildMonthGrid(calendarMonth);
       const rangeStart = new Date(monthDays[0]);
       rangeStart.setHours(0, 0, 0, 0);
       const rangeEnd = new Date(monthDays[monthDays.length - 1]);
       rangeEnd.setHours(23, 59, 59, 999);
 
-      const [projectResult, customerResult, visitResult, timeOffResult] = await Promise.all([
+      const [projectResult, customerResult, visitResult, timeOffResult, employeeResult] = await Promise.all([
         supabase
           .from("projects")
           .select("*")
@@ -417,12 +435,18 @@ function FieldSchedule({ setPage, setSelectedProject }) {
           .lte("start_at", rangeEnd.toISOString())
           .gte("end_at", rangeStart.toISOString())
           .order("start_at", { ascending: true }),
+        supabase
+          .from("employee_profiles")
+          .select("id, display_name, department, is_active")
+          .eq("is_active", true)
+          .order("display_name", { ascending: true }),
       ]);
 
       if (projectResult.error) throw projectResult.error;
       if (customerResult.error) throw customerResult.error;
       if (visitResult.error) throw visitResult.error;
       if (timeOffResult.error) throw timeOffResult.error;
+      if (employeeResult.error) throw employeeResult.error;
 
       const customerMap = (customerResult.data || []).reduce(
         (result, customer) => {
@@ -436,6 +460,7 @@ function FieldSchedule({ setPage, setSelectedProject }) {
       setCustomers(customerMap);
       setPrequoteVisits(visitResult.data || []);
       setCompanyTimeOffEvents(timeOffResult.data || []);
+      setEmployees(employeeResult.data || []);
     } catch (error) {
       console.error("Field Schedule load error:", error);
       setErrorMessage(
@@ -446,6 +471,106 @@ function FieldSchedule({ setPage, setSelectedProject }) {
       setRefreshing(false);
     }
   }, [calendarMonth]);
+
+  const isAdministrator = String(accessLevel || "").toLowerCase().includes("admin");
+
+  function openTimeOffEditor(event = null, day = null) {
+    const startDate = event ? new Date(event.start_at) : new Date(day || new Date());
+    const endDate = event ? new Date(event.end_at) : new Date(day || new Date());
+    if (!Number.isNaN(startDate.getTime())) startDate.setHours(12, 0, 0, 0);
+    if (!Number.isNaN(endDate.getTime())) endDate.setHours(12, 0, 0, 0);
+    const storedCategory = event?.title?.split(" — ").slice(1).join(" — ");
+    const categories = ["Vacation", "Day Off", "Sick Leave", "Personal", "Other"];
+    setTimeOffDraft({
+      id: event?.id || "",
+      employeeProfileId: event?.employee_profile_id || "",
+      category: categories.includes(storedCategory) ? storedCategory : "Vacation",
+      startDate: Number.isNaN(startDate.getTime()) ? new Date() : startDate,
+      endDate: Number.isNaN(endDate.getTime()) ? new Date() : endDate,
+      notes: event?.notes || "",
+      createdBy: event?.created_by || "",
+    });
+    setTimeOffModalOpen(true);
+  }
+
+  async function saveTimeOff() {
+    if (!timeOffDraft.employeeProfileId || !timeOffDraft.startDate || !timeOffDraft.endDate) {
+      notifications.show({ color: "red", title: "Employee and dates required", message: "Choose an employee and a start and end date." });
+      return;
+    }
+    const start = new Date(timeOffDraft.startDate);
+    const end = new Date(timeOffDraft.endDate);
+    if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime()) || end < start) {
+      notifications.show({ color: "red", title: "Invalid date range", message: "The end date must be on or after the start date." });
+      return;
+    }
+    const employee = employees.find((item) => item.id === timeOffDraft.employeeProfileId);
+    if (!employee) {
+      notifications.show({ color: "red", title: "Employee unavailable", message: "Refresh the calendar and choose an active employee." });
+      return;
+    }
+
+    start.setHours(0, 0, 0, 0);
+    end.setHours(23, 59, 59, 999);
+    const requiresApproval = !isAdministrator;
+    const payload = {
+      title: `${employee.display_name} — ${timeOffDraft.category}`,
+      event_type: "Time Off",
+      event_color: "#f06595",
+      start_at: start.toISOString(),
+      end_at: end.toISOString(),
+      all_day: true,
+      employee_profile_id: employee.id,
+      department: employee.department || null,
+      notes: timeOffDraft.notes.trim() || null,
+      requires_approval: requiresApproval,
+      status: requiresApproval ? "Pending Approval" : "Scheduled",
+      priority: "Normal",
+      updated_at: new Date().toISOString(),
+    };
+
+    setTimeOffSaving(true);
+    try {
+      const result = timeOffDraft.id
+        ? await supabase.from("company_calendar_events").update(payload).eq("id", timeOffDraft.id)
+        : await supabase.from("company_calendar_events").insert(payload);
+      if (result.error) throw result.error;
+
+      notifications.show({
+        color: "green",
+        title: timeOffDraft.id ? "Time Off Updated" : requiresApproval ? "Time Off Request Sent" : "Time Off Added",
+        message: requiresApproval ? "The request is visible on the Outside Work Calendar pending approval." : "The employee time off is now on the Outside Work Calendar.",
+      });
+      setTimeOffModalOpen(false);
+      await loadSchedule(true);
+    } catch (error) {
+      notifications.show({ color: "red", title: "Time Off Could Not Be Saved", message: error?.message || "Please try again." });
+    } finally {
+      setTimeOffSaving(false);
+    }
+  }
+
+  async function cancelTimeOff(event) {
+    if (!event?.id) return;
+    if (!isAdministrator && event.created_by !== currentUserId) {
+      notifications.show({ color: "red", title: "Permission required", message: "Only the event creator or an Administrator can cancel this time off." });
+      return;
+    }
+    if (!window.confirm(`Cancel ${event.title || "this time off"}?`)) return;
+    setTimeOffSaving(true);
+    try {
+      const { error } = await supabase.from("company_calendar_events")
+        .update({ status: "Cancelled", updated_at: new Date().toISOString() })
+        .eq("id", event.id);
+      if (error) throw error;
+      notifications.show({ color: "green", title: "Time Off Cancelled", message: "The entry was removed from the Outside Work Calendar." });
+      await loadSchedule(true);
+    } catch (error) {
+      notifications.show({ color: "red", title: "Time Off Could Not Be Cancelled", message: error?.message || "Please try again." });
+    } finally {
+      setTimeOffSaving(false);
+    }
+  }
 
   useEffect(() => {
     loadSchedule();
@@ -907,7 +1032,7 @@ function FieldSchedule({ setPage, setSelectedProject }) {
 
       <MWPanel
         title="Outside Work Calendar"
-        subtitle="One monthly view for estimate visits, test fits, installations, and planned outside projects such as SSU. Click a day to see everything scheduled."
+        subtitle="One monthly view for field work, installations, projects, and employee time off. Click a day to see everything scheduled."
         icon={IconCalendarCheck}
       >
         <Group justify="space-between" mb="md" wrap="wrap">
@@ -918,7 +1043,7 @@ function FieldSchedule({ setPage, setSelectedProject }) {
           </Group>
           <Title order={3}>{calendarMonth.toLocaleDateString("en-US", { month: "long", year: "numeric" })}</Title>
           <Group gap="sm"><Badge color="blue">Site Visit</Badge><Badge color="orange">Test Fit</Badge><Badge color="green">Install</Badge><Badge color="teal">Assembly</Badge><Badge color="grape">Other</Badge><Badge color="pink">Employee Time Off</Badge><Badge color="yellow">Tentative Hold</Badge><Badge color="violet">Confirmed Project</Badge></Group>
-          <Button size="xs" variant="light" leftSection={<IconCalendarCheck size={15} />} onClick={() => setPage("companyCalendar")}>Manage Time Off</Button>
+          <Button size="xs" variant="light" leftSection={<IconCalendarCheck size={15} />} onClick={() => openTimeOffEditor()}>Add Time Off</Button>
         </Group>
         <ScrollArea type="auto">
           <div className="mw-field-calendar">
@@ -1055,12 +1180,51 @@ function FieldSchedule({ setPage, setSelectedProject }) {
         </Paper>
       </MWPanel>
 
+      <Modal opened={timeOffModalOpen} onClose={() => !timeOffSaving && setTimeOffModalOpen(false)} centered size="md" title={timeOffDraft.id ? "Edit Employee Time Off" : "Add Employee Time Off"}>
+        <Stack gap="md">
+          <Select
+            label="Employee"
+            searchable
+            data={employees.map((employee) => ({ value: employee.id, label: employee.display_name }))}
+            value={timeOffDraft.employeeProfileId || null}
+            onChange={(value) => setTimeOffDraft((current) => ({ ...current, employeeProfileId: value || "" }))}
+            placeholder="Select employee"
+            required
+          />
+          <Select
+            label="Time Off Type"
+            data={["Vacation", "Day Off", "Sick Leave", "Personal", "Other"]}
+            value={timeOffDraft.category}
+            onChange={(value) => setTimeOffDraft((current) => ({ ...current, category: value || "Vacation" }))}
+            allowDeselect={false}
+          />
+          <SimpleGrid cols={{ base: 1, sm: 2 }}>
+            <DateInput label="Starts" value={timeOffDraft.startDate} onChange={(value) => setTimeOffDraft((current) => ({ ...current, startDate: value }))} required />
+            <DateInput label="Through" value={timeOffDraft.endDate} onChange={(value) => setTimeOffDraft((current) => ({ ...current, endDate: value }))} required />
+          </SimpleGrid>
+          <Textarea
+            label="Notes"
+            placeholder="Optional details for the team"
+            minRows={2}
+            value={timeOffDraft.notes}
+            onChange={(event) => setTimeOffDraft((current) => ({ ...current, notes: event.currentTarget.value }))}
+          />
+          {!isAdministrator && <Alert color="yellow" title="Approval required">This request will appear on the calendar as pending approval.</Alert>}
+          <Group justify="flex-end">
+            <Button variant="default" onClick={() => setTimeOffModalOpen(false)} disabled={timeOffSaving}>Cancel</Button>
+            <Button color="red" onClick={saveTimeOff} loading={timeOffSaving}>{timeOffDraft.id ? "Save Changes" : "Add to Calendar"}</Button>
+          </Group>
+        </Stack>
+      </Modal>
+
       <Modal opened={Boolean(selectedDay)} onClose={() => setSelectedDay(null)} centered size="lg" title={selectedDay ? <Text size="lg" fw={900} c="gray.0">{selectedDay.toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", year: "numeric" })}</Text> : "Scheduled Work"}>
         <Stack gap="sm">
+          {selectedDay && <Group justify="flex-end"><Button size="xs" variant="light" leftSection={<IconCalendarCheck size={14} />} onClick={() => openTimeOffEditor(null, selectedDay)}>Add Time Off This Day</Button></Group>}
           {selectedDay && (calendarEntriesByDay[dateKey(selectedDay)] || []).length ? (calendarEntriesByDay[dateKey(selectedDay)] || []).map((entry) => (
             <Paper key={entry.id} withBorder radius="md" p="md">
               <Group justify="space-between" align="flex-start">
                 <div><Group gap="xs"><Text fw={900}>{entry.customerName || entry.label}</Text><Badge color={entry.kind === "install" ? "green" : entry.kind === "test" ? "orange" : entry.kind === "assembly" ? "teal" : entry.kind === "other" ? "grape" : entry.kind === "timeoff" ? "pink" : entry.kind === "project" ? "violet" : entry.kind === "tentative" ? "yellow" : "blue"}>{entry.stage || entry.type}</Badge>{entry.kind === "tentative" && <Badge color="yellow">Tentative Hold</Badge>}</Group>{entry.eventTitle && <Text size="sm" fw={700}>{entry.eventTitle}</Text>}{!entry.timeOff && <Text size="sm">{entry.streetAddress || entry.location}</Text>}{entry.timeOff && <Text size="sm">{formatDate(entry.timeOff.start_at)}{dateKey(new Date(entry.timeOff.start_at)) !== dateKey(new Date(entry.timeOff.end_at)) ? ` through ${formatDate(entry.timeOff.end_at)}` : ""}</Text>}{entry.timeOff?.status === "Pending Approval" && <Badge color="yellow">Pending Approval</Badge>}{entry.timeOff?.notes && <Text size="sm" style={{ whiteSpace: "pre-line" }}>{entry.timeOff.notes}</Text>}{entry.project && getWorkDescription(entry.project) && <Box><Text size="xs" c="dimmed" fw={800} tt="uppercase">Work details</Text><Text size="sm" mt={2} lineClamp={3} style={{ whiteSpace: "pre-line" }}>{getWorkDescription(entry.project)}</Text></Box>}{!entry.timeOff && <Text size="xs" c="dimmed">Assigned to: {entry.owner}</Text>}</div>
+                {entry.timeOff && (isAdministrator || entry.timeOff.created_by === currentUserId) && <Group gap="xs"><Button size="xs" variant="light" onClick={() => openTimeOffEditor(entry.timeOff)}>Edit</Button><Button size="xs" color="red" variant="light" loading={timeOffSaving} onClick={() => cancelTimeOff(entry.timeOff)}>Cancel</Button></Group>}
                 {entry.project && <Button size="xs" variant="light" onClick={() => openProject(entry.project)}>Open Project</Button>}
               </Group>
             </Paper>
