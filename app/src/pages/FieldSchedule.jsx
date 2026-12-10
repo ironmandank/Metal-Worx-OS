@@ -530,16 +530,28 @@ function FieldSchedule({ setPage, setSelectedProject, accessLevel }) {
     setTimeOffSaving(true);
     try {
       const result = timeOffDraft.id
-        ? await supabase.from("company_calendar_events").update(payload).eq("id", timeOffDraft.id)
-        : await supabase.from("company_calendar_events").insert(payload);
+        ? await supabase
+            .from("company_calendar_events")
+            .update(payload)
+            .eq("id", timeOffDraft.id)
+            .select("id, start_at")
+            .maybeSingle()
+        : await supabase
+            .from("company_calendar_events")
+            .insert(payload)
+            .select("id, start_at")
+            .single();
       if (result.error) throw result.error;
+      if (!result.data) {
+        throw new Error("The calendar entry was not updated. Refresh and try again.");
+      }
 
       notifications.show({
         color: "green",
         title: timeOffDraft.id ? "Time Off Updated" : requiresApproval ? "Time Off Request Sent" : "Time Off Added",
         message: requiresApproval ? "The request is visible on the Outside Work Calendar pending approval." : "The employee time off is now on the Outside Work Calendar.",
       });
-      const updatedCalendarDate = new Date(timeOffDraft.startDate);
+      const updatedCalendarDate = new Date(result.data.start_at);
       updatedCalendarDate.setHours(12, 0, 0, 0);
       setCalendarMonth(firstOfMonth(updatedCalendarDate));
       setSelectedDay(updatedCalendarDate);
@@ -558,17 +570,43 @@ function FieldSchedule({ setPage, setSelectedProject, accessLevel }) {
       notifications.show({ color: "red", title: "Permission required", message: "Only the event creator or an Administrator can cancel this time off." });
       return;
     }
-    if (!window.confirm(`Cancel ${event.title || "this time off"}?`)) return;
+    if (!window.confirm(`Cancel ${event.title || "this calendar entry"}?`)) return;
     setTimeOffSaving(true);
     try {
       const { error } = await supabase.from("company_calendar_events")
         .update({ status: "Cancelled", updated_at: new Date().toISOString() })
         .eq("id", event.id);
       if (error) throw error;
-      notifications.show({ color: "green", title: "Time Off Cancelled", message: "The entry was removed from the Outside Work Calendar." });
+      notifications.show({ color: "green", title: "Entry Cancelled", message: "The entry was removed from the Outside Work Calendar." });
       await loadSchedule(true);
     } catch (error) {
-      notifications.show({ color: "red", title: "Time Off Could Not Be Cancelled", message: error?.message || "Please try again." });
+      notifications.show({ color: "red", title: "Entry Could Not Be Cancelled", message: error?.message || "Please try again." });
+    } finally {
+      setTimeOffSaving(false);
+    }
+  }
+
+  async function deleteTimeOff(event) {
+    if (!event?.id) return;
+    if (!isAdministrator && event.created_by !== currentUserId) {
+      notifications.show({ color: "red", title: "Permission required", message: "Only the event creator or an Administrator can delete this calendar entry." });
+      return;
+    }
+    if (!window.confirm(`Permanently delete ${event.title || "this calendar entry"}? This cannot be undone.`)) return;
+    setTimeOffSaving(true);
+    try {
+      const { data, error } = await supabase
+        .from("company_calendar_events")
+        .delete()
+        .eq("id", event.id)
+        .select("id")
+        .maybeSingle();
+      if (error) throw error;
+      if (!data) throw new Error("The entry was not deleted. Refresh and try again.");
+      notifications.show({ color: "green", title: "Entry Deleted", message: "The entry was removed from the calendar." });
+      await loadSchedule(true);
+    } catch (error) {
+      notifications.show({ color: "red", title: "Entry Could Not Be Deleted", message: error?.message || "Please try again." });
     } finally {
       setTimeOffSaving(false);
     }
@@ -1264,7 +1302,7 @@ function FieldSchedule({ setPage, setSelectedProject, accessLevel }) {
             <Paper key={entry.id} withBorder radius="md" p="md">
               <Group justify="space-between" align="flex-start">
                 <div><Group gap="xs"><Text fw={900}>{entry.customerName || entry.label}</Text><Badge color={entry.kind === "install" ? "green" : entry.kind === "test" ? "orange" : entry.kind === "assembly" ? "teal" : entry.kind === "other" ? "grape" : entry.kind === "timeoff" ? "pink" : entry.kind === "project" ? "violet" : entry.kind === "tentative" ? "yellow" : "blue"}>{entry.stage || entry.type}</Badge>{entry.kind === "tentative" && <Badge color="yellow">Tentative Hold</Badge>}</Group>{entry.eventTitle && <Text size="sm" fw={700}>{entry.eventTitle}</Text>}{!entry.timeOff && <Text size="sm">{entry.streetAddress || entry.location}</Text>}{entry.timeOff && <Text size="sm">{formatDate(entry.timeOff.start_at)}{dateKey(new Date(entry.timeOff.start_at)) !== dateKey(new Date(entry.timeOff.end_at)) ? ` through ${formatDate(entry.timeOff.end_at)}` : ""}</Text>}{entry.timeOff?.status === "Pending Approval" && <Badge color="yellow">Pending Approval</Badge>}{entry.timeOff?.notes && <Text size="sm" style={{ whiteSpace: "pre-line" }}>{entry.timeOff.notes}</Text>}{entry.project && getWorkDescription(entry.project) && <Box><Text size="xs" c="dimmed" fw={800} tt="uppercase">Work details</Text><Text size="sm" mt={2} lineClamp={3} style={{ whiteSpace: "pre-line" }}>{getWorkDescription(entry.project)}</Text></Box>}{!entry.timeOff && <Text size="xs" c="dimmed">Assigned to: {entry.owner}</Text>}</div>
-                {entry.timeOff && (isAdministrator || entry.timeOff.created_by === currentUserId) && <Group gap="xs"><Button size="xs" variant="light" onClick={() => openTimeOffEditor(entry.timeOff)}>Edit</Button><Button size="xs" color="red" variant="light" loading={timeOffSaving} onClick={() => cancelTimeOff(entry.timeOff)}>Cancel</Button></Group>}
+                {entry.timeOff && (isAdministrator || entry.timeOff.created_by === currentUserId) && <Group gap="xs"><Button size="xs" variant="light" onClick={() => openTimeOffEditor(entry.timeOff)}>Edit</Button><Button size="xs" color="red" variant="light" loading={timeOffSaving} onClick={() => cancelTimeOff(entry.timeOff)}>Cancel</Button><Button size="xs" color="red" variant="filled" loading={timeOffSaving} onClick={() => deleteTimeOff(entry.timeOff)}>Delete</Button></Group>}
                 {entry.project && <Button size="xs" variant="light" onClick={() => openProject(entry.project)}>Open Project</Button>}
               </Group>
             </Paper>
