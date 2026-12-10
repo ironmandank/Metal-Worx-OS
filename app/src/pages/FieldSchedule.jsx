@@ -539,6 +539,10 @@ function FieldSchedule({ setPage, setSelectedProject, accessLevel }) {
         title: timeOffDraft.id ? "Time Off Updated" : requiresApproval ? "Time Off Request Sent" : "Time Off Added",
         message: requiresApproval ? "The request is visible on the Outside Work Calendar pending approval." : "The employee time off is now on the Outside Work Calendar.",
       });
+      const updatedCalendarDate = new Date(timeOffDraft.startDate);
+      updatedCalendarDate.setHours(12, 0, 0, 0);
+      setCalendarMonth(firstOfMonth(updatedCalendarDate));
+      setSelectedDay(updatedCalendarDate);
       setTimeOffModalOpen(false);
       await loadSchedule(true);
     } catch (error) {
