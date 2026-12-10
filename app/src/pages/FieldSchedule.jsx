@@ -1203,7 +1203,27 @@ function FieldSchedule({ setPage, setSelectedProject, accessLevel }) {
             allowDeselect={false}
           />
           <SimpleGrid cols={{ base: 1, sm: 2 }}>
-            <DateInput label="Starts" value={timeOffDraft.startDate} onChange={(value) => setTimeOffDraft((current) => ({ ...current, startDate: value }))} required />
+            <DateInput
+              label="Starts"
+              value={timeOffDraft.startDate}
+              onChange={(value) => setTimeOffDraft((current) => {
+                if (!value) return { ...current, startDate: value };
+                const currentStart = current.startDate ? new Date(current.startDate) : null;
+                const currentEnd = current.endDate ? new Date(current.endDate) : null;
+                if (!currentStart || Number.isNaN(currentStart.getTime())) {
+                  return { ...current, startDate: value };
+                }
+                if (!currentEnd || Number.isNaN(currentEnd.getTime()) || dateKey(currentStart) === dateKey(currentEnd)) {
+                  return { ...current, startDate: value, endDate: value };
+                }
+                const nextStart = new Date(value);
+                const dayShift = Math.round((startOfDay(nextStart) - startOfDay(currentStart)) / 86400000);
+                const shiftedEnd = new Date(currentEnd);
+                shiftedEnd.setDate(shiftedEnd.getDate() + dayShift);
+                return { ...current, startDate: value, endDate: shiftedEnd };
+              })}
+              required
+            />
             <DateInput label="Through" value={timeOffDraft.endDate} onChange={(value) => setTimeOffDraft((current) => ({ ...current, endDate: value }))} required />
           </SimpleGrid>
           <Textarea
