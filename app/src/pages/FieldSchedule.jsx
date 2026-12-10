@@ -51,7 +51,7 @@ const FIELD_CALENDAR_STYLES = `
   .mw-field-day-head { display:flex; justify-content:space-between; gap:5px; margin-bottom:5px; font-weight:900; }
   .mw-field-day-head small { color:#7f8c95; font-size:9px; text-transform:uppercase; }
   .mw-field-event { margin-top:5px; padding:5px 6px; border-left:4px solid #228be6; border-radius:4px; background:#20282e; color:#fff; font-size:9px; font-weight:800; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-  .mw-field-event.project { border-left-color:#7950f2; } .mw-field-event.tentative { border-left-color:#fab005; border-style:dashed; } .mw-field-event.visit { border-left-color:#228be6; } .mw-field-event.install { border-left-color:#40c057; } .mw-field-event.test { border-left-color:#fd7e14; } .mw-field-event.assembly { border-left-color:#12b886; } .mw-field-event.other { border-left-color:#be4bdb; }
+  .mw-field-event.project { border-left-color:#7950f2; } .mw-field-event.tentative { border-left-color:#fab005; border-style:dashed; } .mw-field-event.visit { border-left-color:#228be6; } .mw-field-event.install { border-left-color:#40c057; } .mw-field-event.test { border-left-color:#fd7e14; } .mw-field-event.assembly { border-left-color:#12b886; } .mw-field-event.other { border-left-color:#be4bdb; } .mw-field-event.timeoff { border-left-color:#f06595; background:#30202b; }
 `;
 
 const SCHEDULE_TYPES = {
@@ -362,6 +362,7 @@ function buildScheduleEntries(projects, customers) {
 function FieldSchedule({ setPage, setSelectedProject }) {
   const [projects, setProjects] = useState([]);
   const [prequoteVisits, setPrequoteVisits] = useState([]);
+  const [companyTimeOffEvents, setCompanyTimeOffEvents] = useState([]);
   const [customers, setCustomers] = useState({});
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -382,7 +383,13 @@ function FieldSchedule({ setPage, setSelectedProject }) {
     setErrorMessage("");
 
     try {
-      const [projectResult, customerResult, visitResult] = await Promise.all([
+      const monthDays = buildMonthGrid(calendarMonth);
+      const rangeStart = new Date(monthDays[0]);
+      rangeStart.setHours(0, 0, 0, 0);
+      const rangeEnd = new Date(monthDays[monthDays.length - 1]);
+      rangeEnd.setHours(23, 59, 59, 999);
+
+      const [projectResult, customerResult, visitResult, timeOffResult] = await Promise.all([
         supabase
           .from("projects")
           .select("*")
@@ -395,11 +402,27 @@ function FieldSchedule({ setPage, setSelectedProject }) {
           .select("*")
           .in("status", ["Open", "Scheduled"])
           .order("requested_visit_date", { ascending: true }),
+        supabase
+          .from("company_calendar_events")
+          .select(`
+            *,
+            employee_profile:employee_profiles!company_calendar_events_employee_profile_id_fkey(
+              id,
+              display_name,
+              department
+            )
+          `)
+          .in("event_type", ["Time Off", "Employee Unavailable"])
+          .neq("status", "Cancelled")
+          .lte("start_at", rangeEnd.toISOString())
+          .gte("end_at", rangeStart.toISOString())
+          .order("start_at", { ascending: true }),
       ]);
 
       if (projectResult.error) throw projectResult.error;
       if (customerResult.error) throw customerResult.error;
       if (visitResult.error) throw visitResult.error;
+      if (timeOffResult.error) throw timeOffResult.error;
 
       const customerMap = (customerResult.data || []).reduce(
         (result, customer) => {
@@ -412,6 +435,7 @@ function FieldSchedule({ setPage, setSelectedProject }) {
       setProjects(projectResult.data || []);
       setCustomers(customerMap);
       setPrequoteVisits(visitResult.data || []);
+      setCompanyTimeOffEvents(timeOffResult.data || []);
     } catch (error) {
       console.error("Field Schedule load error:", error);
       setErrorMessage(
@@ -421,7 +445,7 @@ function FieldSchedule({ setPage, setSelectedProject }) {
       setLoading(false);
       setRefreshing(false);
     }
-  }, []);
+  }, [calendarMonth]);
 
   useEffect(() => {
     loadSchedule();
@@ -458,6 +482,41 @@ function FieldSchedule({ setPage, setSelectedProject }) {
       kind: entry.type === "Installation" ? "install" : entry.type === "Test Fit" ? "test" : entry.type === "Assembly" ? "assembly" : entry.type === "Other" ? "other" : "visit",
       eventTitle: entry.eventTitle,
     }));
+    companyTimeOffEvents.forEach((event) => {
+      const start = new Date(event.start_at);
+      const end = new Date(event.end_at);
+      if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) return;
+      start.setHours(0, 0, 0, 0);
+      end.setHours(0, 0, 0, 0);
+      const spanStart = dateKey(start);
+      const spanEnd = dateKey(end);
+      const employeeName = event.employee_profile?.display_name || event.title || "Employee";
+      const label = `${employeeName} — ${event.title || event.event_type}`;
+      const day = new Date(start);
+      let index = 0;
+      while (day <= end) {
+        add(day, {
+          id: `timeoff-${event.id}-${index}`,
+          spanId: `timeoff-span-${event.id}`,
+          spanStart,
+          spanEnd,
+          isMultiDayRange: spanStart < spanEnd,
+          type: event.event_type,
+          stage: event.event_type,
+          customerName: employeeName,
+          label,
+          owner: employeeName,
+          location: "",
+          notes: event.notes || "",
+          status: event.status,
+          timeOff: event,
+          kind: "timeoff",
+        });
+        day.setDate(day.getDate() + 1);
+        index += 1;
+      }
+    });
+
     projects.forEach((project) => {
       if (!project.planned_start_date) return;
       const cleared = isFinanciallyCleared(project);
@@ -479,7 +538,7 @@ function FieldSchedule({ setPage, setSelectedProject }) {
       });
     });
     return result;
-  }, [customers, entries, prequoteVisits, projects]);
+  }, [companyTimeOffEvents, customers, entries, prequoteVisits, projects]);
 
   const unscheduledWork = useMemo(() => [
     ...prequoteVisits
@@ -858,7 +917,8 @@ function FieldSchedule({ setPage, setSelectedProject }) {
             <Button size="xs" variant="default" aria-label="Next month" onClick={() => setCalendarMonth((value) => moveMonth(value, 1))}><IconChevronRight size={16} /></Button>
           </Group>
           <Title order={3}>{calendarMonth.toLocaleDateString("en-US", { month: "long", year: "numeric" })}</Title>
-          <Group gap="sm"><Badge color="blue">Site Visit</Badge><Badge color="orange">Test Fit</Badge><Badge color="green">Install</Badge><Badge color="teal">Assembly</Badge><Badge color="grape">Other</Badge><Badge color="yellow">Tentative Hold</Badge><Badge color="violet">Confirmed Project</Badge></Group>
+          <Group gap="sm"><Badge color="blue">Site Visit</Badge><Badge color="orange">Test Fit</Badge><Badge color="green">Install</Badge><Badge color="teal">Assembly</Badge><Badge color="grape">Other</Badge><Badge color="pink">Employee Time Off</Badge><Badge color="yellow">Tentative Hold</Badge><Badge color="violet">Confirmed Project</Badge></Group>
+          <Button size="xs" variant="light" leftSection={<IconCalendarCheck size={15} />} onClick={() => setPage("companyCalendar")}>Manage Time Off</Button>
         </Group>
         <ScrollArea type="auto">
           <div className="mw-field-calendar">
@@ -1000,7 +1060,7 @@ function FieldSchedule({ setPage, setSelectedProject }) {
           {selectedDay && (calendarEntriesByDay[dateKey(selectedDay)] || []).length ? (calendarEntriesByDay[dateKey(selectedDay)] || []).map((entry) => (
             <Paper key={entry.id} withBorder radius="md" p="md">
               <Group justify="space-between" align="flex-start">
-                <div><Group gap="xs"><Text fw={900}>{entry.customerName || entry.label}</Text><Badge color={entry.kind === "install" ? "green" : entry.kind === "test" ? "orange" : entry.kind === "assembly" ? "teal" : entry.kind === "other" ? "grape" : entry.kind === "project" ? "violet" : entry.kind === "tentative" ? "yellow" : "blue"}>{entry.stage || entry.type}</Badge>{entry.kind === "tentative" && <Badge color="yellow">Tentative Hold</Badge>}</Group>{entry.eventTitle && <Text size="sm" fw={700}>{entry.eventTitle}</Text>}<Text size="sm">{entry.streetAddress || entry.location}</Text>{entry.project && getWorkDescription(entry.project) && <Box><Text size="xs" c="dimmed" fw={800} tt="uppercase">Work details</Text><Text size="sm" mt={2} lineClamp={3} style={{ whiteSpace: "pre-line" }}>{getWorkDescription(entry.project)}</Text></Box>}<Text size="xs" c="dimmed">Assigned to: {entry.owner}</Text></div>
+                <div><Group gap="xs"><Text fw={900}>{entry.customerName || entry.label}</Text><Badge color={entry.kind === "install" ? "green" : entry.kind === "test" ? "orange" : entry.kind === "assembly" ? "teal" : entry.kind === "other" ? "grape" : entry.kind === "timeoff" ? "pink" : entry.kind === "project" ? "violet" : entry.kind === "tentative" ? "yellow" : "blue"}>{entry.stage || entry.type}</Badge>{entry.kind === "tentative" && <Badge color="yellow">Tentative Hold</Badge>}</Group>{entry.eventTitle && <Text size="sm" fw={700}>{entry.eventTitle}</Text>}{!entry.timeOff && <Text size="sm">{entry.streetAddress || entry.location}</Text>}{entry.timeOff && <Text size="sm">{formatDate(entry.timeOff.start_at)}{dateKey(new Date(entry.timeOff.start_at)) !== dateKey(new Date(entry.timeOff.end_at)) ? ` through ${formatDate(entry.timeOff.end_at)}` : ""}</Text>}{entry.timeOff?.status === "Pending Approval" && <Badge color="yellow">Pending Approval</Badge>}{entry.timeOff?.notes && <Text size="sm" style={{ whiteSpace: "pre-line" }}>{entry.timeOff.notes}</Text>}{entry.project && getWorkDescription(entry.project) && <Box><Text size="xs" c="dimmed" fw={800} tt="uppercase">Work details</Text><Text size="sm" mt={2} lineClamp={3} style={{ whiteSpace: "pre-line" }}>{getWorkDescription(entry.project)}</Text></Box>}{!entry.timeOff && <Text size="xs" c="dimmed">Assigned to: {entry.owner}</Text>}</div>
                 {entry.project && <Button size="xs" variant="light" onClick={() => openProject(entry.project)}>Open Project</Button>}
               </Group>
             </Paper>
