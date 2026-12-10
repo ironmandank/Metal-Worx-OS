@@ -55,7 +55,6 @@ const Dashboard = page("Dashboard");
 const MorningHuddleTV = page("MorningHuddleTV");
 const ActionCenter = page("ActionCenter");
 const MyTasks = page("MyTasks");
-const CompanyCalendar = page("CompanyCalendar");
 const Callbacks = page("Callbacks");
 const InternalChat = page("InternalChat");
 const Reports = page("Reports");
@@ -626,9 +625,10 @@ function App() {
 
     if (page === "companyCalendar") {
       return (
-        <CompanyCalendar
-          authenticatedProfile={authenticatedProfile}
-          openProject={openProject}
+        <FieldSchedule
+          setPage={setPage}
+          setSelectedProject={setSelectedProject}
+          accessLevel={authenticatedProfile?.access_level}
         />
       );
     }
