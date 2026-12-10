@@ -220,6 +220,22 @@ function formatDateTime(value) {
   });
 }
 
+function parseCalendarDate(value) {
+  if (!value) return null;
+  if (value instanceof Date) {
+    return Number.isNaN(value.getTime()) ? null : new Date(value);
+  }
+
+  const dateOnly = /^(\\d{4})-(\\d{2})-(\\d{2})$/.exec(String(value));
+  if (dateOnly) {
+    const [, year, month, day] = dateOnly;
+    return new Date(Number(year), Number(month) - 1, Number(day), 12, 0, 0, 0);
+  }
+
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? null : date;
+}
+
 function formatDate(value) {
   if (!value) return "Not set";
 
@@ -486,8 +502,8 @@ function FieldSchedule({ setPage, setSelectedProject, accessLevel }) {
       id: event?.id || "",
       employeeName: event?.employee_profile?.display_name || event?.title?.split(" — ")[0] || "",
       category: categories.includes(storedCategory) ? storedCategory : "Vacation",
-      startDate: Number.isNaN(startDate.getTime()) ? new Date() : startDate,
-      endDate: Number.isNaN(endDate.getTime()) ? new Date() : endDate,
+      startDate: dateKey(Number.isNaN(startDate.getTime()) ? new Date() : startDate),
+      endDate: dateKey(Number.isNaN(endDate.getTime()) ? new Date() : endDate),
       notes: event?.notes || "",
       createdBy: event?.created_by || "",
     });
@@ -499,8 +515,8 @@ function FieldSchedule({ setPage, setSelectedProject, accessLevel }) {
       notifications.show({ color: "red", title: "Employee and dates required", message: "Enter an employee name and choose a start and end date." });
       return;
     }
-    const start = new Date(timeOffDraft.startDate);
-    const end = new Date(timeOffDraft.endDate);
+    const start = parseCalendarDate(timeOffDraft.startDate);
+    const end = parseCalendarDate(timeOffDraft.endDate);
     if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime()) || end < start) {
       notifications.show({ color: "red", title: "Invalid date range", message: "The end date must be on or after the start date." });
       return;
@@ -551,7 +567,7 @@ function FieldSchedule({ setPage, setSelectedProject, accessLevel }) {
         title: timeOffDraft.id ? "Time Off Updated" : requiresApproval ? "Time Off Request Sent" : "Time Off Added",
         message: requiresApproval ? "The request is visible on the Outside Work Calendar pending approval." : "The employee time off is now on the Outside Work Calendar.",
       });
-      const updatedCalendarDate = new Date(result.data.start_at);
+      const updatedCalendarDate = parseCalendarDate(result.data.start_at);
       updatedCalendarDate.setHours(12, 0, 0, 0);
       setCalendarMonth(firstOfMonth(updatedCalendarDate));
       setSelectedDay(updatedCalendarDate);
@@ -1246,19 +1262,19 @@ function FieldSchedule({ setPage, setSelectedProject, accessLevel }) {
               value={timeOffDraft.startDate}
               onChange={(value) => setTimeOffDraft((current) => {
                 if (!value) return { ...current, startDate: value };
-                const currentStart = current.startDate ? new Date(current.startDate) : null;
-                const currentEnd = current.endDate ? new Date(current.endDate) : null;
+                const currentStart = parseCalendarDate(current.startDate);
+                const currentEnd = parseCalendarDate(current.endDate);
                 if (!currentStart || Number.isNaN(currentStart.getTime())) {
                   return { ...current, startDate: value };
                 }
                 if (!currentEnd || Number.isNaN(currentEnd.getTime()) || dateKey(currentStart) === dateKey(currentEnd)) {
                   return { ...current, startDate: value, endDate: value };
                 }
-                const nextStart = new Date(value);
+                const nextStart = parseCalendarDate(value);
                 const dayShift = Math.round((startOfDay(nextStart) - startOfDay(currentStart)) / 86400000);
                 const shiftedEnd = new Date(currentEnd);
                 shiftedEnd.setDate(shiftedEnd.getDate() + dayShift);
-                return { ...current, startDate: value, endDate: shiftedEnd };
+                return { ...current, startDate: value, endDate: dateKey(shiftedEnd) };
               })}
               required
             />
@@ -1267,8 +1283,8 @@ function FieldSchedule({ setPage, setSelectedProject, accessLevel }) {
               value={timeOffDraft.endDate}
               onChange={(value) => setTimeOffDraft((current) => {
                 if (!value) return { ...current, endDate: value };
-                const currentStart = current.startDate ? new Date(current.startDate) : null;
-                const currentEnd = current.endDate ? new Date(current.endDate) : null;
+                const currentStart = parseCalendarDate(current.startDate);
+                const currentEnd = parseCalendarDate(current.endDate);
                 if (!currentStart || Number.isNaN(currentStart.getTime())) {
                   return { ...current, endDate: value };
                 }
