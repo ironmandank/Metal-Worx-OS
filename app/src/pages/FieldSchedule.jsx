@@ -54,7 +54,7 @@ const FIELD_CALENDAR_STYLES = `
   .mw-field-day-head { display:flex; justify-content:space-between; gap:5px; margin-bottom:5px; font-weight:900; }
   .mw-field-day-head small { color:#7f8c95; font-size:9px; text-transform:uppercase; }
   .mw-field-event { margin-top:5px; padding:5px 6px; border-left:4px solid #228be6; border-radius:4px; background:#20282e; color:#fff; font-size:9px; font-weight:800; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-  .mw-field-event.project { border-left-color:#7950f2; } .mw-field-event.tentative { border-left-color:#fab005; border-style:dashed; } .mw-field-event.visit { border-left-color:#228be6; } .mw-field-event.install { border-left-color:#40c057; } .mw-field-event.test { border-left-color:#fd7e14; } .mw-field-event.assembly { border-left-color:#12b886; } .mw-field-event.other { border-left-color:#be4bdb; } .mw-field-event.timeoff { border-left-color:#f06595; background:#30202b; }
+  .mw-field-event.project { border-left-color:#7950f2; } .mw-field-event.tentative { border-left-color:#fab005; border-style:dashed; } .mw-field-event.visit { border-left-color:#228be6; } .mw-field-event.install { border-left-color:#40c057; } .mw-field-event.test { border-left-color:#fd7e14; } .mw-field-event.assembly { border-left-color:#12b886; } .mw-field-event.other { border-left-color:#be4bdb; } .mw-field-event.timeoff { border-left-color:#f06595; background:#30202b; } .mw-field-event.appointment { border-left-color:#22b8cf; background:#173039; }
 `;
 
 const SCHEDULE_TYPES = {
@@ -480,7 +480,7 @@ function FieldSchedule({ setPage, setSelectedProject, accessLevel }) {
     if (!Number.isNaN(startDate.getTime())) startDate.setHours(12, 0, 0, 0);
     if (!Number.isNaN(endDate.getTime())) endDate.setHours(12, 0, 0, 0);
     const storedCategory = event?.title?.split(" — ").slice(1).join(" — ");
-    const categories = ["Vacation", "Day Off", "Sick Leave", "Personal", "Other"];
+    const categories = ["Appointment", "Vacation", "Day Off", "Sick Leave", "Personal", "Other"];
     setTimeOffDraft({
       id: event?.id || "",
       employeeProfileId: event?.employee_profile_id || "",
@@ -515,8 +515,8 @@ function FieldSchedule({ setPage, setSelectedProject, accessLevel }) {
     const requiresApproval = !isAdministrator;
     const payload = {
       title: `${employee.display_name} — ${timeOffDraft.category}`,
-      event_type: "Time Off",
-      event_color: "#f06595",
+      event_type: timeOffDraft.category === "Appointment" ? "Employee Unavailable" : "Time Off",
+      event_color: timeOffDraft.category === "Appointment" ? "#22b8cf" : "#f06595",
       start_at: start.toISOString(),
       end_at: end.toISOString(),
       all_day: true,
@@ -615,8 +615,10 @@ function FieldSchedule({ setPage, setSelectedProject, accessLevel }) {
       end.setHours(0, 0, 0, 0);
       const spanStart = dateKey(start);
       const spanEnd = dateKey(end);
-      const employeeName = event.employee_profile?.display_name || event.title || "Employee";
-      const label = `${employeeName} — ${event.title || event.event_type}`;
+      const employeeName = event.employee_profile?.display_name || event.title?.split(" — ")[0] || "Employee";
+      const category = event.title?.split(" — ").slice(1).join(" — ") || event.event_type;
+      const isAppointment = category === "Appointment";
+      const label = `${employeeName} — ${category}`;
       const day = new Date(start);
       let index = 0;
       while (day <= end) {
@@ -626,8 +628,8 @@ function FieldSchedule({ setPage, setSelectedProject, accessLevel }) {
           spanStart,
           spanEnd,
           isMultiDayRange: spanStart < spanEnd,
-          type: event.event_type,
-          stage: event.event_type,
+          type: category,
+          stage: category,
           customerName: employeeName,
           label,
           owner: employeeName,
@@ -635,7 +637,7 @@ function FieldSchedule({ setPage, setSelectedProject, accessLevel }) {
           notes: event.notes || "",
           status: event.status,
           timeOff: event,
-          kind: "timeoff",
+          kind: isAppointment ? "appointment" : "timeoff",
         });
         day.setDate(day.getDate() + 1);
         index += 1;
@@ -1043,7 +1045,7 @@ function FieldSchedule({ setPage, setSelectedProject, accessLevel }) {
           </Group>
           <Title order={3}>{calendarMonth.toLocaleDateString("en-US", { month: "long", year: "numeric" })}</Title>
           <Group gap="sm"><Badge color="blue">Site Visit</Badge><Badge color="orange">Test Fit</Badge><Badge color="green">Install</Badge><Badge color="teal">Assembly</Badge><Badge color="grape">Other</Badge><Badge color="pink">Employee Time Off</Badge><Badge color="yellow">Tentative Hold</Badge><Badge color="violet">Confirmed Project</Badge></Group>
-          <Button size="xs" variant="light" leftSection={<IconCalendarCheck size={15} />} onClick={() => openTimeOffEditor()}>Add Time Off</Button>
+          <Button size="xs" variant="light" leftSection={<IconCalendarCheck size={15} />} onClick={() => openTimeOffEditor()}>Add Time Off / Appointment</Button>
         </Group>
         <ScrollArea type="auto">
           <div className="mw-field-calendar">
@@ -1180,7 +1182,7 @@ function FieldSchedule({ setPage, setSelectedProject, accessLevel }) {
         </Paper>
       </MWPanel>
 
-      <Modal opened={timeOffModalOpen} onClose={() => !timeOffSaving && setTimeOffModalOpen(false)} centered size="md" title={timeOffDraft.id ? "Edit Employee Time Off" : "Add Employee Time Off"}>
+      <Modal opened={timeOffModalOpen} onClose={() => !timeOffSaving && setTimeOffModalOpen(false)} centered size="md" title={timeOffDraft.id ? "Edit Employee Calendar Entry" : "Add Employee Time Off / Appointment"}>
         <Stack gap="md">
           <Select
             label="Employee"
@@ -1192,8 +1194,8 @@ function FieldSchedule({ setPage, setSelectedProject, accessLevel }) {
             required
           />
           <Select
-            label="Time Off Type"
-            data={["Vacation", "Day Off", "Sick Leave", "Personal", "Other"]}
+            label="Entry Type"
+            data={["Appointment", "Vacation", "Day Off", "Sick Leave", "Personal", "Other"]}
             value={timeOffDraft.category}
             onChange={(value) => setTimeOffDraft((current) => ({ ...current, category: value || "Vacation" }))}
             allowDeselect={false}
@@ -1219,7 +1221,7 @@ function FieldSchedule({ setPage, setSelectedProject, accessLevel }) {
 
       <Modal opened={Boolean(selectedDay)} onClose={() => setSelectedDay(null)} centered size="lg" title={selectedDay ? <Text size="lg" fw={900} c="gray.0">{selectedDay.toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", year: "numeric" })}</Text> : "Scheduled Work"}>
         <Stack gap="sm">
-          {selectedDay && <Group justify="flex-end"><Button size="xs" variant="light" leftSection={<IconCalendarCheck size={14} />} onClick={() => openTimeOffEditor(null, selectedDay)}>Add Time Off This Day</Button></Group>}
+          {selectedDay && <Group justify="flex-end"><Button size="xs" variant="light" leftSection={<IconCalendarCheck size={14} />} onClick={() => openTimeOffEditor(null, selectedDay)}>Add Time Off / Appointment This Day</Button></Group>}
           {selectedDay && (calendarEntriesByDay[dateKey(selectedDay)] || []).length ? (calendarEntriesByDay[dateKey(selectedDay)] || []).map((entry) => (
             <Paper key={entry.id} withBorder radius="md" p="md">
               <Group justify="space-between" align="flex-start">
