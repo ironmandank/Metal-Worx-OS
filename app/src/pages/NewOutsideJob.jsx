@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import {
   Alert,
+  Autocomplete,
   Button,
   Checkbox,
   Group,
@@ -90,6 +91,7 @@ export default function NewOutsideJob({ setPage, setSelectedProject }) {
     setSaving(true);
     try {
       const customer = customers.find((item) => String(item.id) === String(form.customer_id));
+      const customerName = form.customer_name.trim();
       const projectNumber = await generateNumber("Project");
       const { data, error } = await supabase.from("projects").insert({
         project_number: projectNumber,
@@ -100,7 +102,9 @@ export default function NewOutsideJob({ setPage, setSelectedProject }) {
         outside_job_status: "Ready",
         plaque_required: Boolean(form.plaque_required),
         customer_id: form.customer_id ? Number(form.customer_id) : null,
-        contact_name: [customer?.first_name, customer?.last_name].filter(Boolean).join(" ") || null,
+        contact_name: customer
+          ? ([customer.first_name, customer.last_name].filter(Boolean).join(" ") || customer.contact_name || customer.company_name || null)
+          : customerName || null,
         contact_phone: customer?.phone || null,
         job_address: form.job_address.trim() || customer?.address || null,
         city: form.city.trim() || customer?.city || null,
@@ -168,7 +172,22 @@ export default function NewOutsideJob({ setPage, setSelectedProject }) {
                 setForm((current) => ({ ...current, project_name: projectName }));
               }}
             />
-            <Select label="Customer" placeholder="Choose a customer (optional)" searchable clearable data={customers.map((customer) => ({ value: String(customer.id), label: customerLabel(customer) }))} value={form.customer_id ? String(form.customer_id) : null} onChange={(value) => update("customer_id", value)} />
+            <Autocomplete
+              label="Customer"
+              placeholder="Choose an existing customer or type a name"
+              data={customers.map(customerLabel)}
+              value={form.customer_name}
+              onChange={(value) => {
+                const matchedCustomer = customers.find(
+                  (customer) => customerLabel(customer).toLowerCase() === value.trim().toLowerCase()
+                );
+                setForm((current) => ({
+                  ...current,
+                  customer_name: value,
+                  customer_id: matchedCustomer ? String(matchedCustomer.id) : null,
+                }));
+              }}
+            />
             <Group grow align="flex-start">
               <Select label="Job Type" data={["Other Project", "Railings & Handrails", "Gates & Fences", "Repair & Restoration", "Custom Fabrication", "Install & Field Work"]} value={form.project_type} onChange={(value) => update("project_type", value || "Other Project")} allowDeselect={false} />
               <Select label="Status" data={["Needs Scheduling", "Site Visit / Estimate", "Scheduled", "Fabrication", "Test Fit", "Finish / Powder", "Assembly", "Install", "On Hold"]} value={form.status} onChange={(value) => update("status", value || "Needs Scheduling")} allowDeselect={false} />
