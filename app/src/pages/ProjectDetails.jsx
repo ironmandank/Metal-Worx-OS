@@ -115,7 +115,7 @@ function parseLocalDateTime(value) {
     return Number.isNaN(value.getTime()) ? null : new Date(value);
   }
 
-  const match = /^(\\d{4})-(\\d{2})-(\\d{2})(?:[ T](\\d{2}):(\\d{2})(?::(\\d{2}))?)?$/.exec(String(value));
+  const match = /^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}):(\d{2})(?::(\d{2}))?)?$/.exec(String(value));
   if (match) {
     const [, year, month, day, hour, minute, second] = match;
     return new Date(
