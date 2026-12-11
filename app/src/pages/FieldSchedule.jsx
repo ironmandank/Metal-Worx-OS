@@ -404,6 +404,7 @@ function FieldSchedule({ setPage, setSelectedProject, accessLevel }) {
     category: "Vacation",
     startDate: null,
     endDate: null,
+    appointmentTime: "09:00",
     notes: "",
     createdBy: "",
   });
@@ -515,6 +516,9 @@ function FieldSchedule({ setPage, setSelectedProject, accessLevel }) {
       category: categories.includes(storedCategory) ? storedCategory : "Vacation",
       startDate: dateKey(Number.isNaN(startDate.getTime()) ? new Date() : startDate),
       endDate: dateKey(Number.isNaN(endDate.getTime()) ? new Date() : endDate),
+      appointmentTime: event && !event.all_day && !Number.isNaN(new Date(event.start_at).getTime())
+        ? new Date(event.start_at).toTimeString().slice(0, 5)
+        : "09:00",
       notes: event?.notes || "",
       createdBy: event?.created_by || "",
     });
@@ -534,9 +538,19 @@ function FieldSchedule({ setPage, setSelectedProject, accessLevel }) {
     }
     const employeeName = timeOffDraft.employeeName.trim();
     const employee = employees.find((item) => item.display_name.trim().toLowerCase() === employeeName.toLowerCase());
-
-    start.setHours(0, 0, 0, 0);
-    end.setHours(23, 59, 59, 999);
+    const isAppointment = timeOffDraft.category === "Appointment";
+    if (isAppointment) {
+      const [hour, minute] = String(timeOffDraft.appointmentTime || "09:00").split(":").map(Number);
+      if (!Number.isInteger(hour) || !Number.isInteger(minute) || hour < 0 || hour > 23 || minute < 0 || minute > 59) {
+        notifications.show({ color: "red", title: "Appointment time required", message: "Choose a valid appointment time." });
+        return;
+      }
+      start.setHours(hour, minute, 0, 0);
+      end = new Date(start.getTime() + 60 * 60 * 1000);
+    } else {
+      start.setHours(0, 0, 0, 0);
+      end.setHours(23, 59, 59, 999);
+    }
     const requiresApproval = !isAdministrator;
     const payload = {
       title: `${employeeName} — ${timeOffDraft.category}`,
@@ -544,7 +558,7 @@ function FieldSchedule({ setPage, setSelectedProject, accessLevel }) {
       event_color: timeOffDraft.category === "Appointment" ? "#22b8cf" : "#f06595",
       start_at: start.toISOString(),
       end_at: end.toISOString(),
-      all_day: true,
+      all_day: !isAppointment,
       employee_profile_id: employee?.id || null,
       department: employee?.department || null,
       notes: timeOffDraft.notes.trim() || null,
@@ -1269,7 +1283,23 @@ function FieldSchedule({ setPage, setSelectedProject, accessLevel }) {
             onChange={(value) => setTimeOffDraft((current) => ({ ...current, category: value || "Vacation" }))}
             allowDeselect={false}
           />
-          <SimpleGrid cols={{ base: 1, sm: 2 }}>
+          {timeOffDraft.category === "Appointment" ? (
+            <SimpleGrid cols={{ base: 1, sm: 2 }}>
+              <DateInput
+                label="Appointment Date"
+                value={timeOffDraft.startDate}
+                onChange={(value) => setTimeOffDraft((current) => ({ ...current, startDate: value, endDate: value }))}
+                required
+              />
+              <TextInput
+                type="time"
+                label="Appointment Time"
+                value={timeOffDraft.appointmentTime}
+                onChange={(event) => setTimeOffDraft((current) => ({ ...current, appointmentTime: event.currentTarget.value }))}
+                required
+              />
+            </SimpleGrid>
+          ) : <SimpleGrid cols={{ base: 1, sm: 2 }}>
             <DateInput
               label="Starts"
               value={timeOffDraft.startDate}
@@ -1308,7 +1338,7 @@ function FieldSchedule({ setPage, setSelectedProject, accessLevel }) {
               })}
               required
             />
-          </SimpleGrid>
+          </SimpleGrid>}
           <Textarea
             label="Notes"
             placeholder="Optional details for the team"
@@ -1330,7 +1360,7 @@ function FieldSchedule({ setPage, setSelectedProject, accessLevel }) {
           {selectedDay && (calendarEntriesByDay[dateKey(selectedDay)] || []).length ? (calendarEntriesByDay[dateKey(selectedDay)] || []).map((entry) => (
             <Paper key={entry.id} withBorder radius="md" p="md">
               <Group justify="space-between" align="flex-start">
-                <div><Group gap="xs"><Text fw={900}>{entry.customerName || entry.label}</Text><Badge color={entry.kind === "install" ? "green" : entry.kind === "test" ? "orange" : entry.kind === "assembly" ? "teal" : entry.kind === "other" ? "grape" : entry.kind === "timeoff" ? "pink" : entry.kind === "project" ? "violet" : entry.kind === "tentative" ? "yellow" : "blue"}>{entry.stage || entry.type}</Badge>{entry.kind === "tentative" && <Badge color="yellow">Tentative Hold</Badge>}</Group>{entry.eventTitle && <Text size="sm" fw={700}>{entry.eventTitle}</Text>}{!entry.timeOff && formatCalendarTime(entry.eventDateTime) && <Text size="sm" c="dimmed">Appointment time: {formatCalendarTime(entry.eventDateTime)}</Text>}{!entry.timeOff && <Text size="sm">{entry.streetAddress || entry.location}</Text>}{entry.timeOff && <Text size="sm">{formatDate(entry.timeOff.start_at)}{dateKey(new Date(entry.timeOff.start_at)) !== dateKey(new Date(entry.timeOff.end_at)) ? ` through ${formatDate(entry.timeOff.end_at)}` : ""}</Text>}{entry.timeOff?.status === "Pending Approval" && <Badge color="yellow">Pending Approval</Badge>}{entry.timeOff?.notes && <Text size="sm" style={{ whiteSpace: "pre-line" }}>{entry.timeOff.notes}</Text>}{entry.project && getWorkDescription(entry.project) && <Box><Text size="xs" c="dimmed" fw={800} tt="uppercase">Work details</Text><Text size="sm" mt={2} lineClamp={3} style={{ whiteSpace: "pre-line" }}>{getWorkDescription(entry.project)}</Text></Box>}{!entry.timeOff && entry.eventNotes && <Box><Text size="xs" c="dimmed" fw={800} tt="uppercase" mt="xs">Schedule Notes</Text><Text size="sm" mt={2} style={{ whiteSpace: "pre-line" }}>{entry.eventNotes}</Text></Box>}{!entry.timeOff && <Text size="xs" c="dimmed">Assigned to: {entry.owner}</Text>}</div>
+                <div><Group gap="xs"><Text fw={900}>{entry.customerName || entry.label}</Text><Badge color={entry.kind === "install" ? "green" : entry.kind === "test" ? "orange" : entry.kind === "assembly" ? "teal" : entry.kind === "other" ? "grape" : entry.kind === "timeoff" ? "pink" : entry.kind === "project" ? "violet" : entry.kind === "tentative" ? "yellow" : "blue"}>{entry.stage || entry.type}</Badge>{entry.kind === "tentative" && <Badge color="yellow">Tentative Hold</Badge>}</Group>{entry.eventTitle && <Text size="sm" fw={700}>{entry.eventTitle}</Text>}{!entry.timeOff && formatCalendarTime(entry.eventDateTime) && <Text size="sm" c="dimmed">Appointment time: {formatCalendarTime(entry.eventDateTime)}</Text>}{!entry.timeOff && <Text size="sm">{entry.streetAddress || entry.location}</Text>}{entry.timeOff && <Text size="sm">{formatDate(entry.timeOff.start_at)}{entry.timeOff.all_day && dateKey(new Date(entry.timeOff.start_at)) !== dateKey(new Date(entry.timeOff.end_at)) ? ` through ${formatDate(entry.timeOff.end_at)}` : ""}{!entry.timeOff.all_day && formatCalendarTime(entry.timeOff.start_at) ? ` · ${formatCalendarTime(entry.timeOff.start_at)}` : ""}</Text>}{entry.timeOff?.status === "Pending Approval" && <Badge color="yellow">Pending Approval</Badge>}{entry.timeOff?.notes && <Text size="sm" style={{ whiteSpace: "pre-line" }}>{entry.timeOff.notes}</Text>}{entry.project && getWorkDescription(entry.project) && <Box><Text size="xs" c="dimmed" fw={800} tt="uppercase">Work details</Text><Text size="sm" mt={2} lineClamp={3} style={{ whiteSpace: "pre-line" }}>{getWorkDescription(entry.project)}</Text></Box>}{!entry.timeOff && entry.eventNotes && <Box><Text size="xs" c="dimmed" fw={800} tt="uppercase" mt="xs">Schedule Notes</Text><Text size="sm" mt={2} style={{ whiteSpace: "pre-line" }}>{entry.eventNotes}</Text></Box>}{!entry.timeOff && <Text size="xs" c="dimmed">Assigned to: {entry.owner}</Text>}</div>
                 {entry.timeOff && (isAdministrator || entry.timeOff.created_by === currentUserId) && <Group gap="xs"><Button size="xs" variant="light" onClick={() => openTimeOffEditor(entry.timeOff)}>Edit</Button><Button size="xs" color="red" variant="light" loading={timeOffSaving} onClick={() => cancelTimeOff(entry.timeOff)}>Cancel</Button><Button size="xs" color="red" variant="filled" loading={timeOffSaving} onClick={() => deleteTimeOff(entry.timeOff)}>Delete</Button></Group>}
                 {entry.project && <Button size="xs" variant="light" onClick={() => openProject(entry.project)}>Open Project</Button>}
               </Group>
