@@ -124,6 +124,16 @@ function getPlannedCalendarDays(project) {
   );
 }
 
+function getUniqueEmployeeNames(employees = []) {
+  const uniqueNames = new Map();
+  employees.forEach((employee) => {
+    const name = String(employee?.display_name || "").trim();
+    const key = name.toLocaleLowerCase();
+    if (name && !uniqueNames.has(key)) uniqueNames.set(key, name);
+  });
+  return [...uniqueNames.values()];
+}
+
 function getCustomerName(customer) {
   if (!customer) return "";
 
@@ -1270,7 +1280,7 @@ function FieldSchedule({ setPage, setSelectedProject, accessLevel }) {
           <Autocomplete
             label="Employee"
             description="Start typing to use an existing employee or enter a name."
-            data={employees.map((employee) => employee.display_name)}
+            data={getUniqueEmployeeNames(employees)}
             value={timeOffDraft.employeeName}
             onChange={(value) => setTimeOffDraft((current) => ({ ...current, employeeName: value }))}
             placeholder="Type employee name"
