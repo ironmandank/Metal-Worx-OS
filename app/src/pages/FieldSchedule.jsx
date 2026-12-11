@@ -733,7 +733,7 @@ function FieldSchedule({ setPage, setSelectedProject, accessLevel }) {
       const rangeStart = String(project.planned_start_date).slice(0, 10);
       const rangeEnd = dateKey(plannedDays[plannedDays.length - 1] || project.planned_start_date);
       plannedDays.forEach((day, index) => {
-        const stage = project.status || "Planned Project";
+        const stage = project.outside_job_stage || project.status || "Planned Project";
         const customerName = getProjectPerson(project, customers[project.customer_id]);
         add(day, {
           id: `planned-${project.id}-${index}`, spanId: `planned-span-${project.id}`,
