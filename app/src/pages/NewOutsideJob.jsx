@@ -107,7 +107,7 @@ export default function NewOutsideJob({ setPage, setSelectedProject }) {
         state: form.state.trim() || customer?.state || null,
         zip_code: form.zip_code.trim() || customer?.zip || null,
         assigned_to: form.assigned_to.trim() || null,
-        status: form.status,
+        status: form.status === "Site Visit / Estimate" ? "Needs Scheduling" : form.status,
         priority: form.priority,
         work_location: "Outside Job",
         planned_start_date: dateValue(form.planned_start_date),
@@ -158,11 +158,20 @@ export default function NewOutsideJob({ setPage, setSelectedProject }) {
         <form onSubmit={saveJob}>
           <Stack gap="md">
             <Alert color="blue" title="A quote is optional">This job is saved directly to the tracker. It will not wait for a quote, approval, or deposit.</Alert>
-            <TextInput label="Job Name" placeholder="Example: Smith porch railing repair" required value={form.project_name} onChange={(event) => update("project_name", event.currentTarget.value)} />
+            <TextInput
+              label="Job Name"
+              placeholder="Example: Smith porch railing repair"
+              required
+              value={form.project_name}
+              onChange={(event) => {
+                const projectName = event.currentTarget.value;
+                setForm((current) => ({ ...current, project_name: projectName }));
+              }}
+            />
             <Select label="Customer" placeholder="Choose a customer (optional)" searchable clearable data={customers.map((customer) => ({ value: String(customer.id), label: customerLabel(customer) }))} value={form.customer_id ? String(form.customer_id) : null} onChange={(value) => update("customer_id", value)} />
             <Group grow align="flex-start">
               <Select label="Job Type" data={["Other Project", "Railings & Handrails", "Gates & Fences", "Repair & Restoration", "Custom Fabrication", "Install & Field Work"]} value={form.project_type} onChange={(value) => update("project_type", value || "Other Project")} allowDeselect={false} />
-              <Select label="Status" data={["Needs Scheduling", "Scheduled", "Fabrication", "Test Fit", "Finish / Powder", "Assembly", "Install", "On Hold"]} value={form.status} onChange={(value) => update("status", value || "Needs Scheduling")} allowDeselect={false} />
+              <Select label="Status" data={["Needs Scheduling", "Site Visit / Estimate", "Scheduled", "Fabrication", "Test Fit", "Finish / Powder", "Assembly", "Install", "On Hold"]} value={form.status} onChange={(value) => update("status", value || "Needs Scheduling")} allowDeselect={false} />
               <Select label="Priority" data={["Low", "Normal", "High", "Rush"]} value={form.priority} onChange={(value) => update("priority", value || "Normal")} allowDeselect={false} />
             </Group>
             <Checkbox
