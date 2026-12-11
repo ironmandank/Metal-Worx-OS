@@ -42,6 +42,7 @@ export default function NewOutsideJob({ setPage, setSelectedProject }) {
   const [form, setForm] = useState({
     project_name: "",
     customer_id: null,
+    customer_name: "",
     project_type: "Other Project",
     status: "Needs Scheduling",
     priority: "Normal",
@@ -91,7 +92,7 @@ export default function NewOutsideJob({ setPage, setSelectedProject }) {
     setSaving(true);
     try {
       const customer = customers.find((item) => String(item.id) === String(form.customer_id));
-      const customerName = form.customer_name.trim();
+      const customerName = (form.customer_name || "").trim();
       const projectNumber = await generateNumber("Project");
       const { data, error } = await supabase.from("projects").insert({
         project_number: projectNumber,
