@@ -165,6 +165,7 @@ const capacityCalendarStyles = `
 
 const OUTSIDE_JOB_STATIONS = [
   { key: "all", label: "All Active Jobs", color: "gray" },
+  { key: "Site Visit / Estimate", label: "Site Visit / Estimate", color: "cyan" },
   { key: "Needs Scheduling", label: "Needs Scheduling", color: "blue" },
   { key: "Scheduled", label: "Scheduled", color: "cyan" },
   { key: "Fabrication", label: "Fabrication", color: "orange" },
@@ -1461,7 +1462,7 @@ function Projects({ setPage, setSelectedProject, setSelectedQuote, activeUser, a
     const updates = {
       outside_job_stage: draft.stage,
       outside_job_status: draft.status,
-      status: draft.stage,
+      status: draft.stage === "Site Visit / Estimate" ? "Needs Scheduling" : draft.stage,
     };
     if (draft.stage === "Completed") {
       Object.assign(updates, {
