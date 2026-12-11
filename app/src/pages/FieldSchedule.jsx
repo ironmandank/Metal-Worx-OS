@@ -322,6 +322,19 @@ function getTiming(start) {
   };
 }
 
+function getPlannedProjectStage(project) {
+  const stage = String(project?.outside_job_stage || "").trim();
+  if (stage && stage.toLowerCase() !== "scheduled") return stage;
+
+  const jobDetails = [project?.project_name, project?.notes, project?.scheduled_notes]
+    .filter(Boolean)
+    .join(" ");
+  if (/\\bestimate\\b/i.test(jobDetails)) return "Estimate";
+  if (project?.site_visit_required) return "Site Visit / Estimate";
+
+  return stage || project?.status || "Planned Project";
+}
+
 function buildScheduleEntries(projects, customers) {
   const entries = [];
 
@@ -733,7 +746,7 @@ function FieldSchedule({ setPage, setSelectedProject, accessLevel }) {
       const rangeStart = String(project.planned_start_date).slice(0, 10);
       const rangeEnd = dateKey(plannedDays[plannedDays.length - 1] || project.planned_start_date);
       plannedDays.forEach((day, index) => {
-        const stage = project.outside_job_stage || project.status || "Planned Project";
+        const stage = getPlannedProjectStage(project);
         const customerName = getProjectPerson(project, customers[project.customer_id]);
         add(day, {
           id: `planned-${project.id}-${index}`, spanId: `planned-span-${project.id}`,
@@ -742,7 +755,7 @@ function FieldSchedule({ setPage, setSelectedProject, accessLevel }) {
           type: stage, stage, customerName,
           streetAddress: project.job_address || getLocation(project),
           label: `${customerName} — ${stage}`,
-          owner: getOwner(project), location: getLocation(project), project, eventDateTime: project.planned_start_date, eventNotes: project.scheduled_notes || "", kind: cleared ? "project" : "tentative",
+          owner: getOwner(project), location: getLocation(project), project, eventDateTime: project.planned_start_date, eventNotes: project.scheduled_notes || project.notes || "", kind: cleared ? "project" : "tentative",
         });
       });
     });
