@@ -1297,23 +1297,31 @@ function NewProject({ setPage }) {
       })
     );
 
-  const uniqueProfileNames = (profileList) =>
-    Array.from(
-      new Map(
-        profileList
-          .map((profile) => String(profile.display_name || "").trim())
-          .filter(Boolean)
-          .map((name) => [name.toLocaleLowerCase(), name])
-      ).values()
-    );
+  const personOptions =
+    profiles
+      .filter(
+        (profile) =>
+          profile.profile_type ===
+          "Person"
+      )
+      .map(
+        (profile) =>
+          profile.display_name
+      )
+      .filter(Boolean);
 
-  const personOptions = uniqueProfileNames(
-    profiles.filter((profile) => profile.profile_type === "Person")
-  );
-
-  const teamOptions = uniqueProfileNames(
-    profiles.filter((profile) => profile.profile_type !== "Person")
-  );
+  const teamOptions =
+    profiles
+      .filter(
+        (profile) =>
+          profile.profile_type !==
+          "Person"
+      )
+      .map(
+        (profile) =>
+          profile.display_name
+      )
+      .filter(Boolean);
 
   const assignmentOptions =
     Array.from(
