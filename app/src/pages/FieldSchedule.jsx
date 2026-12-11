@@ -531,7 +531,7 @@ function FieldSchedule({ setPage, setSelectedProject, accessLevel }) {
       return;
     }
     const start = parseCalendarDate(timeOffDraft.startDate);
-    const end = parseCalendarDate(timeOffDraft.endDate);
+    let end = parseCalendarDate(timeOffDraft.endDate);
     if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime()) || end < start) {
       notifications.show({ color: "red", title: "Invalid date range", message: "The end date must be on or after the start date." });
       return;
