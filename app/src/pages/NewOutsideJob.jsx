@@ -36,6 +36,17 @@ function customerLabel(customer) {
     `Customer ${customer.id}`;
 }
 
+function customerSuggestions(customers) {
+  return Array.from(
+    new Map(
+      customers
+        .map((customer) => customerLabel(customer).trim())
+        .filter(Boolean)
+        .map((name) => [name.toLocaleLowerCase(), name])
+    ).values()
+  );
+}
+
 export default function NewOutsideJob({ setPage, setSelectedProject }) {
   const [customers, setCustomers] = useState([]);
   const [saving, setSaving] = useState(false);
@@ -176,7 +187,7 @@ export default function NewOutsideJob({ setPage, setSelectedProject }) {
             <Autocomplete
               label="Customer"
               placeholder="Choose an existing customer or type a name"
-              data={customers.map(customerLabel)}
+              data={customerSuggestions(customers)}
               value={form.customer_name}
               onChange={(value) => {
                 const matchedCustomer = customers.find(
