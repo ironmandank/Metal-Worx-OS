@@ -3,7 +3,6 @@ import { DateInput } from "@mantine/dates";
 import { notifications } from "@mantine/notifications";
 import {
   Alert,
-  Autocomplete,
   Badge,
   Box,
   Button,
@@ -122,16 +121,6 @@ function getPlannedCalendarDays(project) {
   return Array.from({ length: Math.min(duration, 730) }, (_, index) =>
     addDays(start, index)
   );
-}
-
-function getUniqueEmployeeNames(employees = []) {
-  const uniqueNames = new Map();
-  employees.forEach((employee) => {
-    const name = String(employee?.display_name || "").trim();
-    const key = name.toLocaleLowerCase();
-    if (name && !uniqueNames.has(key)) uniqueNames.set(key, name);
-  });
-  return [...uniqueNames.values()];
 }
 
 function getCustomerName(customer) {
@@ -841,15 +830,15 @@ function FieldSchedule({ setPage, setSelectedProject, accessLevel }) {
     }));
   }, [projects, unscheduledWork]);
 
-  const ownerOptions = useMemo(
-    () => [
-      "All",
-      ...Array.from(
-        new Set(entries.map((entry) => getOwner(entry.project)).filter(Boolean))
-      ).sort(),
-    ],
-    [entries]
-  );
+  const ownerOptions = useMemo(() => {
+    const uniqueOwners = new Map();
+    entries.forEach((entry) => {
+      const owner = String(getOwner(entry.project) || "").trim();
+      const key = owner.toLocaleLowerCase();
+      if (owner && !uniqueOwners.has(key)) uniqueOwners.set(key, owner);
+    });
+    return ["All", ...[...uniqueOwners.values()].sort()];
+  }, [entries]);
 
   const filteredEntries = useMemo(() => {
     const term = search.trim().toLowerCase();
@@ -1277,12 +1266,11 @@ function FieldSchedule({ setPage, setSelectedProject, accessLevel }) {
 
       <Modal opened={timeOffModalOpen} onClose={() => !timeOffSaving && setTimeOffModalOpen(false)} centered size="md" title={timeOffDraft.id ? "Edit Employee Calendar Entry" : "Add Employee Time Off / Appointment"}>
         <Stack gap="md">
-          <Autocomplete
+          <TextInput
             label="Employee"
-            description="Start typing to use an existing employee or enter a name."
-            data={getUniqueEmployeeNames(employees)}
+            description="Enter a name. Matching an existing employee will link their profile."
             value={timeOffDraft.employeeName}
-            onChange={(value) => setTimeOffDraft((current) => ({ ...current, employeeName: value }))}
+            onChange={(event) => setTimeOffDraft((current) => ({ ...current, employeeName: event.currentTarget.value }))}
             placeholder="Type employee name"
             required
           />
