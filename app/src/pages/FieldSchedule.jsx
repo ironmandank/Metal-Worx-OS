@@ -220,6 +220,16 @@ function formatDateTime(value) {
   });
 }
 
+function formatCalendarTime(value) {
+  if (!value || (typeof value === "string" && /^\\d{4}-\\d{2}-\\d{2}$/.test(value))) {
+    return "";
+  }
+  const date = parseDate(value);
+  return date
+    ? date.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })
+    : "";
+}
+
 function parseCalendarDate(value) {
   if (!value) return null;
   if (value instanceof Date) {
@@ -367,6 +377,7 @@ function buildScheduleEntries(projects, customers) {
         status: "Scheduled",
         config: SCHEDULE_TYPES.Other,
         eventTitle: event.title.trim(),
+        eventNotes: event.notes || "",
         timing: getTiming(event.date),
       });
     });
@@ -660,6 +671,8 @@ function FieldSchedule({ setPage, setSelectedProject, accessLevel }) {
       streetAddress: entry.project.job_address || getLocation(entry.project),
       label: `${getProjectPerson(entry.project, entry.customer)} — ${entry.eventTitle ? `${entry.eventTitle} (Other)` : entry.type}`,
       owner: getOwner(entry.project), location: getLocation(entry.project), project: entry.project,
+      eventDateTime: entry.start,
+      eventNotes: entry.eventNotes || entry.project.scheduled_notes || "",
       kind: entry.type === "Installation" ? "install" : entry.type === "Test Fit" ? "test" : entry.type === "Assembly" ? "assembly" : entry.type === "Other" ? "other" : "visit",
       eventTitle: entry.eventTitle,
     }));
@@ -716,7 +729,7 @@ function FieldSchedule({ setPage, setSelectedProject, accessLevel }) {
           type: stage, stage, customerName,
           streetAddress: project.job_address || getLocation(project),
           label: `${customerName} — ${stage}`,
-          owner: getOwner(project), location: getLocation(project), project, kind: cleared ? "project" : "tentative",
+          owner: getOwner(project), location: getLocation(project), project, eventDateTime: project.planned_start_date, eventNotes: project.scheduled_notes || "", kind: cleared ? "project" : "tentative",
         });
       });
     });
@@ -1317,7 +1330,7 @@ function FieldSchedule({ setPage, setSelectedProject, accessLevel }) {
           {selectedDay && (calendarEntriesByDay[dateKey(selectedDay)] || []).length ? (calendarEntriesByDay[dateKey(selectedDay)] || []).map((entry) => (
             <Paper key={entry.id} withBorder radius="md" p="md">
               <Group justify="space-between" align="flex-start">
-                <div><Group gap="xs"><Text fw={900}>{entry.customerName || entry.label}</Text><Badge color={entry.kind === "install" ? "green" : entry.kind === "test" ? "orange" : entry.kind === "assembly" ? "teal" : entry.kind === "other" ? "grape" : entry.kind === "timeoff" ? "pink" : entry.kind === "project" ? "violet" : entry.kind === "tentative" ? "yellow" : "blue"}>{entry.stage || entry.type}</Badge>{entry.kind === "tentative" && <Badge color="yellow">Tentative Hold</Badge>}</Group>{entry.eventTitle && <Text size="sm" fw={700}>{entry.eventTitle}</Text>}{!entry.timeOff && <Text size="sm">{entry.streetAddress || entry.location}</Text>}{entry.timeOff && <Text size="sm">{formatDate(entry.timeOff.start_at)}{dateKey(new Date(entry.timeOff.start_at)) !== dateKey(new Date(entry.timeOff.end_at)) ? ` through ${formatDate(entry.timeOff.end_at)}` : ""}</Text>}{entry.timeOff?.status === "Pending Approval" && <Badge color="yellow">Pending Approval</Badge>}{entry.timeOff?.notes && <Text size="sm" style={{ whiteSpace: "pre-line" }}>{entry.timeOff.notes}</Text>}{entry.project && getWorkDescription(entry.project) && <Box><Text size="xs" c="dimmed" fw={800} tt="uppercase">Work details</Text><Text size="sm" mt={2} lineClamp={3} style={{ whiteSpace: "pre-line" }}>{getWorkDescription(entry.project)}</Text></Box>}{!entry.timeOff && <Text size="xs" c="dimmed">Assigned to: {entry.owner}</Text>}</div>
+                <div><Group gap="xs"><Text fw={900}>{entry.customerName || entry.label}</Text><Badge color={entry.kind === "install" ? "green" : entry.kind === "test" ? "orange" : entry.kind === "assembly" ? "teal" : entry.kind === "other" ? "grape" : entry.kind === "timeoff" ? "pink" : entry.kind === "project" ? "violet" : entry.kind === "tentative" ? "yellow" : "blue"}>{entry.stage || entry.type}</Badge>{entry.kind === "tentative" && <Badge color="yellow">Tentative Hold</Badge>}</Group>{entry.eventTitle && <Text size="sm" fw={700}>{entry.eventTitle}</Text>}{!entry.timeOff && formatCalendarTime(entry.eventDateTime) && <Text size="sm" c="dimmed">Appointment time: {formatCalendarTime(entry.eventDateTime)}</Text>}{!entry.timeOff && <Text size="sm">{entry.streetAddress || entry.location}</Text>}{entry.timeOff && <Text size="sm">{formatDate(entry.timeOff.start_at)}{dateKey(new Date(entry.timeOff.start_at)) !== dateKey(new Date(entry.timeOff.end_at)) ? ` through ${formatDate(entry.timeOff.end_at)}` : ""}</Text>}{entry.timeOff?.status === "Pending Approval" && <Badge color="yellow">Pending Approval</Badge>}{entry.timeOff?.notes && <Text size="sm" style={{ whiteSpace: "pre-line" }}>{entry.timeOff.notes}</Text>}{entry.project && getWorkDescription(entry.project) && <Box><Text size="xs" c="dimmed" fw={800} tt="uppercase">Work details</Text><Text size="sm" mt={2} lineClamp={3} style={{ whiteSpace: "pre-line" }}>{getWorkDescription(entry.project)}</Text></Box>}{!entry.timeOff && entry.eventNotes && <Box><Text size="xs" c="dimmed" fw={800} tt="uppercase" mt="xs">Schedule Notes</Text><Text size="sm" mt={2} style={{ whiteSpace: "pre-line" }}>{entry.eventNotes}</Text></Box>}{!entry.timeOff && <Text size="xs" c="dimmed">Assigned to: {entry.owner}</Text>}</div>
                 {entry.timeOff && (isAdministrator || entry.timeOff.created_by === currentUserId) && <Group gap="xs"><Button size="xs" variant="light" onClick={() => openTimeOffEditor(entry.timeOff)}>Edit</Button><Button size="xs" color="red" variant="light" loading={timeOffSaving} onClick={() => cancelTimeOff(entry.timeOff)}>Cancel</Button><Button size="xs" color="red" variant="filled" loading={timeOffSaving} onClick={() => deleteTimeOff(entry.timeOff)}>Delete</Button></Group>}
                 {entry.project && <Button size="xs" variant="light" onClick={() => openProject(entry.project)}>Open Project</Button>}
               </Group>
