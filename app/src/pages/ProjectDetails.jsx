@@ -109,6 +109,34 @@ function formatDate(value) {
   return date.toLocaleDateString();
 }
 
+function parseLocalDateTime(value) {
+  if (!value) return null;
+  if (value instanceof Date) {
+    return Number.isNaN(value.getTime()) ? null : new Date(value);
+  }
+
+  const match = /^(\\d{4})-(\\d{2})-(\\d{2})(?:[ T](\\d{2}):(\\d{2})(?::(\\d{2}))?)?$/.exec(String(value));
+  if (match) {
+    const [, year, month, day, hour, minute, second] = match;
+    return new Date(
+      Number(year),
+      Number(month) - 1,
+      Number(day),
+      hour ? Number(hour) : 9,
+      minute ? Number(minute) : 0,
+      second ? Number(second) : 0,
+    );
+  }
+
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? null : date;
+}
+
+function toIsoDateTime(value) {
+  const date = parseLocalDateTime(value);
+  return date ? date.toISOString() : null;
+}
+
 function formatDateTime(value) {
   if (!value) {
     return "Not set";
@@ -3969,12 +3997,31 @@ function ProjectDetails({
                       <Paper key={event.id || index} withBorder radius="md" p="sm">
                         <Group align="flex-end" wrap="nowrap">
                           <TextInput label="What is scheduled?" placeholder="For example: Delivery or final measure" value={event.title || ""} onChange={(e) => updateLocal("field_schedule_events", (project.field_schedule_events || []).map((item, itemIndex) => itemIndex === index ? { ...item, title: e.currentTarget.value } : item))} style={{ flex: 1 }} />
-                          <DateInput label="Date" value={event.date || null} onChange={(value) => updateLocal("field_schedule_events", (project.field_schedule_events || []).map((item, itemIndex) => itemIndex === index ? { ...item, date: value } : item))} clearable />
+                          <DateTimePicker
+                            label="Appointment date and time"
+                            value={parseLocalDateTime(event.date)}
+                            onChange={(value) => updateLocal("field_schedule_events", (project.field_schedule_events || []).map((item, itemIndex) => itemIndex === index ? { ...item, date: toIsoDateTime(value) } : item))}
+                            defaultTimeValue="09:00"
+                            timePickerProps={{ format: "12h", withDropdown: true }}
+                            clearable
+                            style={{ flex: "0 0 245px" }}
+                          />
                           <Button aria-label="Remove other scheduled work" variant="subtle" color="red" onClick={() => updateLocal("field_schedule_events", (project.field_schedule_events || []).filter((_, itemIndex) => itemIndex !== index))}><IconTrash size={17} /></Button>
                         </Group>
+                        <Textarea
+                          label="Appointment / work notes"
+                          placeholder="Access instructions, meeting details, or scope notes"
+                          minRows={2}
+                          mt="sm"
+                          value={event.notes || ""}
+                          onChange={(e) => {
+                            const notes = e.currentTarget.value;
+                            updateLocal("field_schedule_events", (project.field_schedule_events || []).map((item, itemIndex) => itemIndex === index ? { ...item, notes } : item));
+                          }}
+                        />
                       </Paper>
                     ))}
-                    <Button variant="light" leftSection={<IconPlus size={17} />} onClick={() => updateLocal("field_schedule_events", [...(project.field_schedule_events || []), { id: `${Date.now()}-${Math.random().toString(16).slice(2)}`, title: "", date: null }])}>Add Other Date</Button>
+                    <Button variant="light" leftSection={<IconPlus size={17} />} onClick={() => updateLocal("field_schedule_events", [...(project.field_schedule_events || []), { id: `${Date.now()}-${Math.random().toString(16).slice(2)}`, title: "", date: null, notes: "" }])}>Add Other Date</Button>
                   </Stack>
 
                   <DateInput
