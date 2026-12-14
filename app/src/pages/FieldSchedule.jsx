@@ -1335,18 +1335,7 @@ function FieldSchedule({ setPage, setSelectedProject, accessLevel }) {
             <DateInput
               label="Through"
               value={timeOffDraft.endDate}
-              onChange={(value) => setTimeOffDraft((current) => {
-                if (!value) return { ...current, endDate: value };
-                const currentStart = parseCalendarDate(current.startDate);
-                const currentEnd = parseCalendarDate(current.endDate);
-                if (!currentStart || Number.isNaN(currentStart.getTime())) {
-                  return { ...current, endDate: value };
-                }
-                if (!currentEnd || Number.isNaN(currentEnd.getTime()) || dateKey(currentStart) === dateKey(currentEnd)) {
-                  return { ...current, startDate: value, endDate: value };
-                }
-                return { ...current, endDate: value };
-              })}
+              onChange={(value) => setTimeOffDraft((current) => ({ ...current, endDate: value }))}
               required
             />
           </SimpleGrid>}
