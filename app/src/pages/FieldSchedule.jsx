@@ -1283,7 +1283,7 @@ function FieldSchedule({ setPage, setSelectedProject, accessLevel }) {
             label="Employee"
             description="Enter a name. Matching an existing employee will link their profile."
             value={timeOffDraft.employeeName}
-            onChange={(event) => setTimeOffDraft((current) => ({ ...current, employeeName: event.currentTarget.value }))}
+            onChange={(event) => { const employeeName = event.currentTarget.value; setTimeOffDraft((current) => ({ ...current, employeeName })); }}
             placeholder="Type employee name"
             required
           />
@@ -1306,7 +1306,7 @@ function FieldSchedule({ setPage, setSelectedProject, accessLevel }) {
                 type="time"
                 label="Appointment Time"
                 value={timeOffDraft.appointmentTime}
-                onChange={(event) => setTimeOffDraft((current) => ({ ...current, appointmentTime: event.currentTarget.value }))}
+                onChange={(event) => { const appointmentTime = event.currentTarget.value; setTimeOffDraft((current) => ({ ...current, appointmentTime })); }}
                 required
               />
             </SimpleGrid>
